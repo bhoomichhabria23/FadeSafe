@@ -12,14 +12,22 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { SellerHeader } from '../components/SellerHeader.jsx'
+import {
+  getMockOldBillByCustomerEmail,
+  updateMockOldBillStatus,
+} from '../services/api.js'
 
 export function SellerOldBillReviewPage() {
   const { customerId } = useParams()
-  const [decision, setDecision] = useState('Pending review')
   const [notice, setNotice] = useState('')
-  const customerIdentifier = customerId || ''
+  const customerIdentifier = decodeURIComponent(customerId || '')
+  const oldBill = getMockOldBillByCustomerEmail(customerIdentifier)
+  const [decision, setDecision] = useState(
+    oldBill?.status || 'Pending review',
+  )
 
   const handleDecision = (nextDecision) => {
+    updateMockOldBillStatus(customerIdentifier, nextDecision)
     setDecision(nextDecision)
     setNotice('')
   }
@@ -74,28 +82,39 @@ export function SellerOldBillReviewPage() {
                 Uploaded bill
               </h2>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="flex h-10 items-center gap-2 rounded-xl border border-[#D8E1DC] px-4 text-sm font-semibold text-[#46574F] transition hover:border-[#16866A]"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Download bill
-                </button>
+                {oldBill?.billImageDataUrl ? (
+                  <a
+                    href={oldBill.billImageDataUrl}
+                    download="old-bill"
+                    className="flex h-10 items-center gap-2 rounded-xl border border-[#D8E1DC] px-4 text-sm font-semibold text-[#46574F] transition hover:border-[#16866A]"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Download bill
+                  </a>
+                ) : null}
               </div>
             </div>
 
-            <div className="mt-5 flex min-h-[360px] items-center justify-center rounded-2xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
-              <div>
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#DDF3E9] text-[#16866A]">
-                  <FileImage className="h-7 w-7" aria-hidden="true" />
+            <div className="mt-5 flex min-h-[360px] items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
+              {oldBill?.billImageDataUrl ? (
+                <img
+                  src={oldBill.billImageDataUrl}
+                  alt="Uploaded old bill"
+                  className="h-[360px] w-full object-contain"
+                />
+              ) : (
+                <div>
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#DDF3E9] text-[#16866A]">
+                    <FileImage className="h-7 w-7" aria-hidden="true" />
+                  </div>
+                  <p className="mt-4 font-bold text-[#26352F]">
+                    Bill image not available
+                  </p>
+                  <p className="mt-2 text-sm text-[#68786F]">
+                    The uploaded bill will appear here after it is saved.
+                  </p>
                 </div>
-                <p className="mt-4 font-bold text-[#26352F]">
-                  Bill image not available
-                </p>
-                <p className="mt-2 text-sm text-[#68786F]">
-                  The uploaded bill will appear here after it is saved.
-                </p>
-              </div>
+              )}
             </div>
           </section>
 
@@ -112,12 +131,12 @@ export function SellerOldBillReviewPage() {
               </div>
               <dl className="mt-5 space-y-4">
                 <DetailRow label="Customer ID" value={customerIdentifier} />
-                <DetailRow label="Shop name" value="Not available" />
-                <DetailRow label="Product name" value="Not available" />
-                <DetailRow label="Invoice number" value="Not available" />
-                <DetailRow label="Purchase date" value="Not available" />
-                <DetailRow label="Amount" value="Not available" />
-                <DetailRow label="Warranty duration" value="Not available" />
+                <DetailRow label="Shop name" value={oldBill?.shopName || 'Not available'} />
+                <DetailRow label="Product name" value={oldBill?.productName || 'Not available'} />
+                <DetailRow label="Serial number" value={oldBill?.serialNumber || 'Not available'} />
+                <DetailRow label="Purchase date" value={oldBill?.purchaseDate || 'Not available'} />
+                <DetailRow label="Amount" value={oldBill?.price ? `₹${oldBill.price}` : 'Not available'} />
+                <DetailRow label="Warranty duration" value={oldBill?.warrantyDuration || 'Not available'} />
               </dl>
             </section>
 

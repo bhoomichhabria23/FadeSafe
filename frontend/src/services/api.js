@@ -12,6 +12,8 @@ const readImageAsDataUrl = (imageFile) =>
 
 const registeredUsersStorageKey = 'fadesafe_registered_users'
 const currentUserStorageKey = 'fadesafe_current_user'
+const receiptsStorageKey = 'fadesafe_receipts'
+const oldBillsStorageKey = 'fadesafe_old_bills'
 
 const getBrowserStorage = () =>
   typeof globalThis.localStorage === 'undefined'
@@ -23,8 +25,27 @@ const loadRegisteredUsers = () => {
   if (!browserStorage) {
     return []
   }
+
   const savedUsers = browserStorage.getItem(registeredUsersStorageKey)
   return savedUsers ? JSON.parse(savedUsers) : []
+}
+
+const loadMockReceipts = () => {
+  const browserStorage = getBrowserStorage()
+  if (!browserStorage) {
+    return []
+  }
+  const savedReceipts = browserStorage.getItem(receiptsStorageKey)
+  return savedReceipts ? JSON.parse(savedReceipts) : []
+}
+
+const loadMockOldBills = () => {
+  const browserStorage = getBrowserStorage()
+  if (!browserStorage) {
+    return []
+  }
+  const savedBills = browserStorage.getItem(oldBillsStorageKey)
+  return savedBills ? JSON.parse(savedBills) : []
 }
 
 const seedUsers = [
@@ -96,12 +117,103 @@ export function getRegisteredCustomers() {
   return mockUsers.filter((user) => user.role === 'customer')
 }
 
+export function saveMockReceipt(receiptDetails) {
+  const browserStorage = getBrowserStorage()
+  const savedReceipts = loadMockReceipts()
+  const nextReceipt = {
+    ...receiptDetails,
+    customerEmail: receiptDetails.customerEmail.trim().toLowerCase(),
+  }
+  const receiptIndex = savedReceipts.findIndex(
+    (receipt) => receipt.receiptId === receiptDetails.receiptId,
+  )
+  if (receiptIndex >= 0) {
+    savedReceipts[receiptIndex] = nextReceipt
+  } else {
+    savedReceipts.push(nextReceipt)
+  }
+  if (browserStorage) {
+    browserStorage.setItem(
+      receiptsStorageKey,
+      JSON.stringify(savedReceipts),
+    )
+  }
+  return nextReceipt
+}
+
+export function getCustomerMockReceipts(customerEmail) {
+  const normalizedEmail = customerEmail.trim().toLowerCase()
+  return loadMockReceipts().filter(
+    (receipt) =>
+      receipt.customerEmail.toLowerCase() === normalizedEmail,
+  )
+}
+
+export function getMockReceiptById(receiptId) {
+  return loadMockReceipts().find(
+    (receipt) => receipt.receiptId === receiptId,
+  )
+}
+
+export async function saveMockOldBill(oldBillDetails) {
+  const browserStorage = getBrowserStorage()
+  const savedBills = loadMockOldBills()
+  const billImageDataUrl = await readImageAsDataUrl(
+    oldBillDetails.billImage,
+  )
+  const nextBill = {
+    ...oldBillDetails,
+    customerEmail: oldBillDetails.customerEmail.trim().toLowerCase(),
+    billImageDataUrl,
+    status: 'Pending review',
+  }
+  savedBills.push(nextBill)
+  if (browserStorage) {
+    browserStorage.setItem(
+      oldBillsStorageKey,
+      JSON.stringify(savedBills),
+    )
+  }
+  return nextBill
+}
+
+export function getMockOldBills() {
+  return loadMockOldBills()
+}
+
+export function getMockOldBillByCustomerEmail(customerEmail) {
+  const normalizedEmail = customerEmail.trim().toLowerCase()
+  return loadMockOldBills().find(
+    (bill) => bill.customerEmail === normalizedEmail,
+  )
+}
+
+export function updateMockOldBillStatus(customerEmail, status) {
+  const browserStorage = getBrowserStorage()
+  const savedBills = loadMockOldBills()
+  const normalizedEmail = customerEmail.trim().toLowerCase()
+  const billIndex = savedBills.findIndex(
+    (bill) => bill.customerEmail === normalizedEmail,
+  )
+  if (billIndex >= 0) {
+    savedBills[billIndex].status = status
+  }
+  if (browserStorage) {
+    browserStorage.setItem(
+      oldBillsStorageKey,
+      JSON.stringify(savedBills),
+    )
+  }
+  return savedBills[billIndex]
+}
+
 export function registerMockUser({
   emailAddress,
   fullName,
   role,
   status = 'active',
   shopName,
+  shopAddress,
   stampImageDataUrl,
 }) {
   const existingUser = findMockUserByEmail(emailAddress)
@@ -111,6 +223,7 @@ export function registerMockUser({
       role,
       status,
       shopName,
+      shopAddress,
       stampImageDataUrl,
     })
     const browserStorage = getBrowserStorage()
@@ -135,6 +248,7 @@ export function registerMockUser({
     role,
     status,
     shopName,
+    shopAddress,
     stampImageDataUrl,
   }
   mockUsers.push(newUser)
@@ -227,6 +341,7 @@ export async function completeShopOwnerSignup({
     role: 'seller',
     status: 'pending',
     shopName: shopDetails.shopName,
+    shopAddress: shopDetails.address,
     stampImageDataUrl,
   })
   return {

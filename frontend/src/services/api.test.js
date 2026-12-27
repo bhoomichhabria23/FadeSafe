@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   findMockUserByEmail,
+  getCustomerMockReceipts,
   getCurrentUser,
+  getMockReceiptById,
+  getMockOldBills,
   loginMockUser,
   logoutMockUser,
   sendLoginOtp,
+  saveMockReceipt,
+  saveMockOldBill,
   verifyLoginOtp,
   verifySignupOtp,
 } from './api.js'
@@ -38,12 +43,76 @@ describe('auth api', () => {
     expect(findMockUserByEmail('customer@example.com')).toBeUndefined()
   })
 
+  it('saves and retrieves a customer receipt', () => {
+    const storedValues = new Map()
+    globalThis.localStorage = {
+      getItem: (key) => storedValues.get(key) || null,
+      setItem: (key, value) => storedValues.set(key, value),
+      removeItem: (key) => storedValues.delete(key),
+    }
+
+    saveMockReceipt({
+      receiptId: 'FS-123456',
+      customerEmail: 'customer@example.com',
+      customerName: 'Customer',
+      productName: 'Test product',
+      pricePaid: '100',
+      purchaseDate: '2026-12-27',
+      warrantyEndDate: '2027-12-27',
+      warrantyCoverage: 'Test warranty',
+      shopName: 'Test shop',
+    })
+
+    expect(
+      getCustomerMockReceipts('customer@example.com'),
+    ).toHaveLength(1)
+    expect(getMockReceiptById('FS-123456')).toMatchObject({
+      productName: 'Test product',
+    })
+    globalThis.localStorage = undefined
+  })
+
   it('rejects login for an unregistered email', async () => {
     await expect(
       sendLoginOtp({ emailAddress: 'unknown@example.com' }),
     ).rejects.toMatchObject({
       code: 'ACCOUNT_NOT_FOUND',
     })
+  })
+
+  it('saves and retrieves an old bill submission', async () => {
+      const storedValues = new Map()
+      globalThis.localStorage = {
+        getItem: (key) => storedValues.get(key) || null,
+        setItem: (key, value) => storedValues.set(key, value),
+        removeItem: (key) => storedValues.delete(key),
+      }
+      globalThis.FileReader = class {
+        readAsDataURL() {
+          this.result = 'data:image/png;base64,b2xk'
+          this.onload()
+        }
+      }
+
+      await saveMockOldBill({
+        customerEmail: 'customer@test.com',
+        customerName: 'Customer',
+        billImage: {},
+        shopName: 'Test shop',
+        productName: 'Test product',
+        purchaseDate: '2026-12-27',
+        serialNumber: 'TEST-123',
+        price: '2400',
+        warrantyDuration: '2 years',
+      })
+
+      expect(getMockOldBills()).toHaveLength(1)
+      expect(getMockOldBills()[0]).toMatchObject({
+        customerEmail: 'customer@test.com',
+        status: 'Pending review',
+      })
+      globalThis.localStorage = undefined
+      globalThis.FileReader = undefined
   })
 
   it('keeps the logged-in role in browser storage', () => {

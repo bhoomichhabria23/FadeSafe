@@ -5,18 +5,21 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { SellerHeader } from '../components/SellerHeader.jsx'
-import { getRegisteredCustomers } from '../services/api.js'
+import { getMockOldBills } from '../services/api.js'
 import { useNavigate } from 'react-router-dom'
 
 export function SellerOldBillsPage() {
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All statuses')
-  const registeredCustomers = getRegisteredCustomers()
-  const filteredCustomers = registeredCustomers.filter((customer) =>
-    customer.emailAddress
+  const oldBills = getMockOldBills()
+  const filteredBills = oldBills.filter((bill) =>
+    bill.customerEmail
       .toLowerCase()
       .includes(searchQuery.trim().toLowerCase()),
+  ).filter((bill) =>
+    statusFilter === 'All statuses' ||
+    bill.status === statusFilter,
   )
 
   const openCustomer = (customerId) => {
@@ -80,26 +83,31 @@ export function SellerOldBillsPage() {
           </div>
 
           <div className="mt-6">
-            {filteredCustomers.length > 0 ? (
+            {filteredBills.length > 0 ? (
               <div className="divide-y divide-[#EDF1EE] rounded-xl border border-[#D8E1DC]">
-                {filteredCustomers.map((customer) => (
+                {filteredBills.map((bill) => (
                   <button
-                    key={customer.emailAddress}
+                    key={bill.customerEmail}
                     type="button"
-                    onClick={() => openCustomer(customer.emailAddress)}
+                    onClick={() => openCustomer(bill.customerEmail)}
                     className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition hover:bg-[#F7FAF7]"
                   >
                     <div>
                       <p className="text-sm font-bold text-[#26352F]">
-                        {customer.fullName}
+                        {bill.customerName}
                       </p>
                       <p className="mt-1 text-xs text-[#68786F]">
-                        {customer.emailAddress}
+                        {bill.customerEmail}
                       </p>
                     </div>
-                    <span className="rounded-xl bg-[#103D32] px-4 py-2 text-sm font-bold text-white">
-                      Select
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-full bg-[#FFF3D9] px-3 py-1.5 text-xs font-bold text-[#8A5A10]">
+                        {bill.status}
+                      </span>
+                      <span className="rounded-xl bg-[#103D32] px-4 py-2 text-sm font-bold text-white">
+                        Select
+                      </span>
+                    </div>
                   </button>
                 ))}
               </div>

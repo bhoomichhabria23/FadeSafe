@@ -2,8 +2,13 @@ import { LogOut, ShieldCheck } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { getCurrentUser, logoutMockUser } from '../services/api.js'
 import { SellerHeader } from './SellerHeader.jsx'
+import { CustomerHeader } from './CustomerHeader.jsx'
 
-export function DashboardLayout({ children, showSellerNavigation = false }) {
+export function DashboardLayout({
+  children,
+  showSellerNavigation = false,
+  showCustomerNavigation = false,
+}) {
   const navigate = useNavigate()
   const currentUser = getCurrentUser()
 
@@ -16,6 +21,8 @@ export function DashboardLayout({ children, showSellerNavigation = false }) {
     <div className="min-h-screen bg-[#F7FAF7]">
       {showSellerNavigation ? (
         <SellerHeader />
+      ) : showCustomerNavigation ? (
+        <CustomerHeader />
       ) : (
         <header className="border-b border-[#D8E1DC] bg-white">
         <div className="mx-auto flex h-20 w-full max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12">

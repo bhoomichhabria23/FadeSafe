@@ -13,6 +13,7 @@ import { FormField } from '../components/FormField.jsx'
 import { SellerHeader } from '../components/SellerHeader.jsx'
 import {
   getCurrentUser,
+  saveMockReceipt,
 } from '../services/api.js'
 
 const initialReceiptDetails = {
@@ -106,16 +107,21 @@ export function SellerReceiptPage() {
     setIsSaving(false)
     setReceiptSaved(true)
     const receiptId = `FS-${Date.now().toString().slice(-6)}`
+    const savedReceipt = saveMockReceipt({
+      ...receiptDetails,
+      receiptId,
+      shopName:
+        currentUser?.shopName ||
+        currentUser?.fullName ||
+        'Seller workspace',
+      shopAddress: currentUser?.shopAddress || '',
+      stampImageDataUrl: currentUser?.stampImageDataUrl || '',
+    })
     navigate('/seller/receipts/qr', {
       replace: true,
       state: {
         receiptDetails: {
-          ...receiptDetails,
-          receiptId,
-          shopName:
-            currentUser?.shopName ||
-            currentUser?.fullName ||
-            'Seller workspace',
+          ...savedReceipt,
         },
       },
     })

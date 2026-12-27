@@ -5,6 +5,10 @@ import {
   Routes,
 } from 'react-router-dom'
 import { RoleGuard } from './components/RoleGuard.jsx'
+import { CustomerReceiptPage } from './pages/CustomerReceiptPage.jsx'
+import { CustomerWarrantiesPage } from './pages/CustomerWarrantiesPage.jsx'
+import { CustomerReceiptDetailPage } from './pages/CustomerReceiptDetailPage.jsx'
+import { CustomerUploadOldBillPage } from './pages/CustomerUploadOldBillPage.jsx'
 import {
   CustomerDashboard,
   SellerDashboard,
@@ -32,6 +36,22 @@ function App() {
           />
           <Route
             path="/customer/bills/upload"
+            element={<CustomerUploadOldBillPage />}
+          />
+          <Route
+            path="/customer/receipts"
+            element={<CustomerReceiptPage />}
+          />
+          <Route
+            path="/customer/warranties"
+            element={<CustomerWarrantiesPage />}
+          />
+          <Route
+            path="/customer/receipts/:receiptId"
+            element={<CustomerReceiptDetailPage />}
+          />
+          <Route
+            path="/customer/complaints"
             element={<InProgressPage />}
           />
         </Route>

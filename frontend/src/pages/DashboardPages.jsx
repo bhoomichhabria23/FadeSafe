@@ -6,6 +6,7 @@ import {
   FileSearch,
   Hourglass,
   MessageCircle,
+  Clock3,
   Plus,
   QrCode,
   ReceiptText,
@@ -14,21 +15,41 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DashboardLayout } from '../components/DashboardLayout.jsx'
-import { getCurrentUser } from '../services/api.js'
+import {
+  getCurrentUser,
+  getCustomerMockReceipts,
+} from '../services/api.js'
 
 export function CustomerDashboard() {
+  const currentUser = getCurrentUser()
+  const firstName =
+    currentUser?.fullName?.trim().split(' ')[0] || 'Customer'
+  const receipts = getCustomerMockReceipts(
+    currentUser?.emailAddress || '',
+  )
+  const warranties = receipts.map((receipt) => ({
+    ...receipt,
+    status: getWarrantyStatus(receipt.warrantyEndDate),
+  }))
+  const activeCount = warranties.filter(
+    (warranty) => warranty.status === 'Active',
+  ).length
+  const expiringCount = warranties.filter(
+    (warranty) => warranty.status === 'Expiring',
+  ).length
+  const expiredCount = warranties.filter(
+    (warranty) => warranty.status === 'Expired',
+  ).length
+
   return (
-    <DashboardLayout>
+    <DashboardLayout showCustomerNavigation>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#16866A]">
-            Customer dashboard
-          </p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-[#103D32] sm:text-4xl">
-            My warranties
+          <h1 className="text-3xl font-bold tracking-tight text-[#103D32] sm:text-4xl">
+            Hello, {firstName}
           </h1>
-          <p className="mt-3 text-sm leading-6 text-[#68786F]">
-            Your saved purchase records and warranty proof will appear here.
+          <p className="mt-2 text-sm leading-6 text-[#68786F]">
+            Here's your warranty overview
           </p>
         </div>
         <Link
@@ -40,20 +61,195 @@ export function CustomerDashboard() {
         </Link>
       </div>
 
-      <section className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-        <div className="min-h-64 rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_40px_rgba(16,61,50,0.07)]">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#DDF3E9] text-[#16866A]">
-            <FileSearch className="h-6 w-6" aria-hidden="true" />
+      <section className="mt-7 grid gap-5 sm:grid-cols-3">
+        <CustomerMetric
+          icon={ShieldCheck}
+          value={activeCount}
+          label="Active"
+          color="emerald"
+        />
+        <CustomerMetric
+          icon={Clock3}
+          value={expiringCount}
+          label="Expiring soon"
+          color="amber"
+        />
+        <CustomerMetric
+          icon={CalendarDays}
+          value={expiredCount}
+          label="Expired"
+          color="gray"
+        />
+      </section>
+
+      <section className="mt-6 rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DDF3E9] text-[#16866A]">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="text-xl font-bold text-[#103D32]">
+              My warranties
+            </h2>
           </div>
-          <h2 className="mt-5 text-lg font-bold text-[#103D32]">
-            No warranties saved yet
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-[#68786F]">
-            Upload an old bill to start building your warranty record.
+          <Link
+            to="/customer/warranties"
+            className="text-sm font-bold text-[#16866A] hover:text-[#103D32]"
+          >
+            View all
+          </Link>
+        </div>
+
+        {warranties.length > 0 ? (
+          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {warranties.slice(0, 3).map((warranty) => (
+              <WarrantyCard
+                key={warranty.receiptId}
+                warranty={warranty}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="mt-5 flex min-h-48 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
+            <div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#DDF3E9] text-[#16866A]">
+                <FileSearch className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <h3 className="mt-4 font-bold text-[#26352F]">
+                No warranties saved yet
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-[#68786F]">
+                Upload an old bill to start building your warranty record.
+              </p>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="mt-6 rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DDF3E9] text-[#16866A]">
+              <MessageCircle className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="text-xl font-bold text-[#103D32]">
+              Recent complaints
+            </h2>
+          </div>
+          <Link
+            to="/customer/complaints"
+            className="text-sm font-bold text-[#16866A] hover:text-[#103D32]"
+          >
+            View all
+          </Link>
+        </div>
+        <div className="mt-5 flex min-h-24 items-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 py-4">
+          <p className="text-sm font-semibold text-[#68786F]">
+            No complaints yet
           </p>
         </div>
       </section>
     </DashboardLayout>
+  )
+}
+
+function WarrantyCard({ warranty }) {
+  const statusStyles = {
+    Active: 'bg-[#DDF3E9] text-[#16866A]',
+    Expiring: 'bg-[#FFF3D9] text-[#8A5A10]',
+    Expired: 'bg-[#EDF1EE] text-[#68786F]',
+  }
+
+  return (
+    <article className="rounded-2xl border border-[#D8E1DC] bg-[#F7FAF7] p-5">
+      <span
+        className={`inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${statusStyles[warranty.status]}`}
+      >
+        {warranty.status}
+      </span>
+      <h3 className="mt-4 text-lg font-bold text-[#103D32]">
+        {warranty.productName}
+      </h3>
+      <p className="mt-1 text-sm text-[#68786F]">{warranty.shopName}</p>
+      <dl className="mt-5 space-y-3">
+        <div>
+          <dt className="text-xs text-[#68786F]">Warranty ends</dt>
+          <dd className="mt-1 text-sm font-bold text-[#26352F]">
+            {formatDashboardDate(warranty.warrantyEndDate)}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-[#68786F]">Amount paid</dt>
+          <dd className="mt-1 text-sm font-bold text-[#26352F]">
+            ₹{warranty.pricePaid}
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-5 flex gap-2">
+        <Link
+          to={`/customer/receipts/${warranty.receiptId}`}
+          className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[#D8E1DC] bg-white text-sm font-bold text-[#16866A] transition hover:border-[#16866A]"
+        >
+          View receipt
+        </Link>
+        <Link
+          to="/customer/complaints"
+          className="flex h-10 flex-1 items-center justify-center rounded-xl bg-[#103D32] text-sm font-bold text-white transition hover:bg-[#0C3128]"
+        >
+          Raise complaint
+        </Link>
+      </div>
+    </article>
+  )
+}
+
+function getWarrantyStatus(warrantyEndDate) {
+  if (!warrantyEndDate) {
+    return 'Active'
+  }
+  const endDate = new Date(`${warrantyEndDate}T00:00:00`)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const daysRemaining = Math.ceil(
+    (endDate.getTime() - today.getTime()) / 86400000,
+  )
+  if (daysRemaining < 0) {
+    return 'Expired'
+  }
+  if (daysRemaining <= 30) {
+    return 'Expiring'
+  }
+  return 'Active'
+}
+
+function formatDashboardDate(dateValue) {
+  if (!dateValue) {
+    return 'Not available'
+  }
+  return new Date(`${dateValue}T00:00:00`).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+function CustomerMetric({ icon: Icon, value, label, color }) {
+  const colorClasses = {
+    emerald: 'bg-[#DDF3E9] text-[#16866A]',
+    amber: 'bg-[#FFF3D9] text-[#9A6B16]',
+    gray: 'bg-[#EDF1EE] text-[#68786F]',
+  }
+
+  return (
+    <div className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
+      <div
+        className={`flex h-11 w-11 items-center justify-center rounded-xl ${colorClasses[color]}`}
+      >
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </div>
+      <p className="mt-5 text-3xl font-bold text-[#103D32]">{value}</p>
+      <p className="mt-1 text-sm font-semibold text-[#68786F]">{label}</p>
+    </div>
   )
 }
 
