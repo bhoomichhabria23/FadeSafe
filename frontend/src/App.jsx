@@ -12,6 +12,10 @@ import {
 import { InProgressPage } from './pages/InProgressPage.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
 import { ReceiptQrPage } from './pages/ReceiptQrPage.jsx'
+import { SellerComplaintPage } from './pages/SellerComplaintPage.jsx'
+import { SellerComplaintsPage } from './pages/SellerComplaintsPage.jsx'
+import { SellerOldBillsPage } from './pages/SellerOldBillsPage.jsx'
+import { SellerOldBillReviewPage } from './pages/SellerOldBillReviewPage.jsx'
 import { SellerReceiptPage } from './pages/SellerReceiptPage.jsx'
 import { SignupPage } from './pages/SignupPage.jsx'
 
@@ -43,9 +47,17 @@ function App() {
           />
           <Route
             path="/seller/complaints"
-            element={<InProgressPage />}
+            element={<SellerComplaintsPage />}
           />
-          <Route path="/seller/bills" element={<InProgressPage />} />
+          <Route
+            path="/seller/complaints/:customerId"
+            element={<SellerComplaintPage />}
+          />
+          <Route path="/seller/bills" element={<SellerOldBillsPage />} />
+          <Route
+            path="/seller/bills/:customerId"
+            element={<SellerOldBillReviewPage />}
+          />
         </Route>
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

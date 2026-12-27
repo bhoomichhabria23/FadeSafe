@@ -12,7 +12,7 @@ import {
 describe('auth api', () => {
   it('sends a mock login otp', async () => {
     await expect(
-      sendLoginOtp({ emailAddress: 'customer@example.com' }),
+      sendLoginOtp({ emailAddress: 'seller@example.com' }),
     ).resolves.toMatchObject({ success: true })
   })
 
@@ -32,6 +32,10 @@ describe('auth api', () => {
     expect(findMockUserByEmail('seller@example.com')).toMatchObject({
       role: 'seller',
     })
+  })
+
+  it('does not include the seed customer account', () => {
+    expect(findMockUserByEmail('customer@example.com')).toBeUndefined()
   })
 
   it('rejects login for an unregistered email', async () => {

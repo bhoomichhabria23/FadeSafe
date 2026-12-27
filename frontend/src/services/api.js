@@ -29,12 +29,6 @@ const loadRegisteredUsers = () => {
 
 const seedUsers = [
   {
-    emailAddress: 'customer@example.com',
-    fullName: 'Demo Customer',
-    role: 'customer',
-    status: 'active',
-  },
-  {
     emailAddress: 'seller@example.com',
     fullName: 'Demo Seller',
     shopName: 'Demo Seller',
@@ -96,6 +90,10 @@ export function findMockUserByEmail(emailAddress) {
   return mockUsers.find(
     (user) => user.emailAddress.toLowerCase() === normalizedEmail,
   )
+}
+
+export function getRegisteredCustomers() {
+  return mockUsers.filter((user) => user.role === 'customer')
 }
 
 export function registerMockUser({
