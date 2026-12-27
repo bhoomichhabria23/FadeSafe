@@ -6,12 +6,17 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 
-export function AuthLayout({ children, headline }) {
+export function AuthLayout({ children, headline, formWidth = '470px' }) {
   return (
-    <main className="min-h-screen bg-[#F7FAF7] lg:grid lg:grid-cols-[55%_45%]">
+    <main className="min-h-screen bg-[#F7FAF7] lg:block">
       <BrandPanel headline={headline} />
-      <section className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-10 lg:px-14">
-        <div className="w-full max-w-[470px]">{children}</div>
+      <section className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-10 lg:ml-[55vw] lg:min-h-screen lg:w-[45vw] lg:px-14">
+        <div
+          className="w-full"
+          style={{ maxWidth: formWidth }}
+        >
+          {children}
+        </div>
       </section>
     </main>
   )
@@ -19,7 +24,7 @@ export function AuthLayout({ children, headline }) {
 
 function BrandPanel({ headline }) {
   return (
-    <aside className="relative overflow-hidden bg-[#103D32] px-6 py-10 text-white sm:px-10 lg:flex lg:min-h-screen lg:flex-col lg:justify-center lg:px-[7vw] lg:py-14">
+    <aside className="relative h-auto overflow-hidden bg-[#103D32] px-6 py-10 text-white sm:px-10 lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-[55vw] lg:min-h-screen lg:flex lg:flex-col lg:justify-center lg:px-[7vw] lg:py-14">
       <div className="absolute -left-24 top-20 h-72 w-72 rounded-full bg-[#16866A]/25 blur-3xl" />
       <div className="absolute -right-28 bottom-12 h-80 w-80 rounded-full bg-[#DDF3E9]/10 blur-3xl" />
 

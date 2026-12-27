@@ -3,6 +3,7 @@ import {
   findMockUserByEmail,
   getCustomerMockReceipts,
   getCurrentUser,
+  getMockReceiptByToken,
   getMockReceiptById,
   getMockOldBills,
   loginMockUser,
@@ -68,6 +69,38 @@ describe('auth api', () => {
     ).toHaveLength(1)
     expect(getMockReceiptById('FS-123456')).toMatchObject({
       productName: 'Test product',
+    })
+    globalThis.localStorage = undefined
+  })
+
+  it('creates and resolves a public receipt token', () => {
+    const storedValues = new Map()
+    globalThis.localStorage = {
+      getItem: (key) => storedValues.get(key) || null,
+      setItem: (key, value) => storedValues.set(key, value),
+      removeItem: (key) => storedValues.delete(key),
+    }
+
+    const savedReceipt = saveMockReceipt({
+      receiptId: 'FS-TOKEN',
+      token: 'public-token-123',
+      customerEmail: 'customer@example.com',
+      customerName: 'Customer',
+      productName: 'Test product',
+      pricePaid: '100',
+      purchaseDate: '2026-12-27',
+      warrantyEndDate: '2027-12-27',
+      warrantyCoverage: 'Test warranty',
+      shopName: 'Test shop',
+    })
+
+    expect(savedReceipt.token).toBe('public-token-123')
+    expect(getMockReceiptByToken('public-token-123')).toMatchObject({
+      receiptId: 'FS-TOKEN',
+    })
+    expect(getMockReceiptByToken('invalid-token')).toBeUndefined()
+    expect(getMockReceiptByToken('FS-TOKEN')).toMatchObject({
+      receiptId: 'FS-TOKEN',
     })
     globalThis.localStorage = undefined
   })

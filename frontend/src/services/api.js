@@ -14,6 +14,7 @@ const registeredUsersStorageKey = 'fadesafe_registered_users'
 const currentUserStorageKey = 'fadesafe_current_user'
 const receiptsStorageKey = 'fadesafe_receipts'
 const oldBillsStorageKey = 'fadesafe_old_bills'
+const complaintsStorageKey = 'fadesafe_complaints'
 
 const getBrowserStorage = () =>
   typeof globalThis.localStorage === 'undefined'
@@ -46,6 +47,15 @@ const loadMockOldBills = () => {
   }
   const savedBills = browserStorage.getItem(oldBillsStorageKey)
   return savedBills ? JSON.parse(savedBills) : []
+}
+
+const loadMockComplaints = () => {
+  const browserStorage = getBrowserStorage()
+  if (!browserStorage) {
+    return []
+  }
+  const savedComplaints = browserStorage.getItem(complaintsStorageKey)
+  return savedComplaints ? JSON.parse(savedComplaints) : []
 }
 
 const seedUsers = [
@@ -120,9 +130,14 @@ export function getRegisteredCustomers() {
 export function saveMockReceipt(receiptDetails) {
   const browserStorage = getBrowserStorage()
   const savedReceipts = loadMockReceipts()
+  const receiptToken =
+    receiptDetails.token ||
+    globalThis.crypto?.randomUUID?.() ||
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   const nextReceipt = {
     ...receiptDetails,
     customerEmail: receiptDetails.customerEmail.trim().toLowerCase(),
+    token: receiptToken,
   }
   const receiptIndex = savedReceipts.findIndex(
     (receipt) => receipt.receiptId === receiptDetails.receiptId,
@@ -152,6 +167,14 @@ export function getCustomerMockReceipts(customerEmail) {
 export function getMockReceiptById(receiptId) {
   return loadMockReceipts().find(
     (receipt) => receipt.receiptId === receiptId,
+  )
+}
+
+export function getMockReceiptByToken(receiptToken) {
+  return loadMockReceipts().find(
+    (receipt) =>
+      receipt.token === receiptToken ||
+      receipt.receiptId === receiptToken,
   )
 }
 
@@ -185,6 +208,34 @@ export function getMockOldBillByCustomerEmail(customerEmail) {
   const normalizedEmail = customerEmail.trim().toLowerCase()
   return loadMockOldBills().find(
     (bill) => bill.customerEmail === normalizedEmail,
+  )
+}
+
+export function saveMockComplaint(complaintDetails) {
+  const browserStorage = getBrowserStorage()
+  const savedComplaints = loadMockComplaints()
+  const nextComplaint = {
+    ...complaintDetails,
+    customerEmail: complaintDetails.customerEmail.trim().toLowerCase(),
+    status: 'Awaiting seller',
+  }
+  savedComplaints.push(nextComplaint)
+  if (browserStorage) {
+    browserStorage.setItem(
+      complaintsStorageKey,
+      JSON.stringify(savedComplaints),
+    )
+  }
+  return nextComplaint
+}
+
+export function getMockComplaints() {
+  return loadMockComplaints()
+}
+
+export function getMockComplaintById(complaintId) {
+  return loadMockComplaints().find(
+    (complaint) => complaint.complaintId === complaintId,
   )
 }
 

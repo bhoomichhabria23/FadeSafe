@@ -6,6 +6,7 @@
 
 html {
   background: #f7faf7;
+  scrollbar-gutter: stable;
 }
 
 body {

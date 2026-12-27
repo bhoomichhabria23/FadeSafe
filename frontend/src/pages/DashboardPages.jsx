@@ -263,11 +263,8 @@ export function SellerDashboard() {
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-[#103D32] sm:text-4xl">
-            Overview
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-[#68786F]">
             Welcome back, {shopName}
-          </p>
+          </h1>
         </div>
         <label className="relative flex h-11 items-center gap-2 rounded-xl border border-[#D8E1DC] bg-white px-4 text-sm font-semibold text-[#46574F]">
           <CalendarDays className="h-4 w-4" aria-hidden="true" />

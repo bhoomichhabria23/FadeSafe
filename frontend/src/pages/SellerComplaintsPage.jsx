@@ -2,24 +2,24 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, MessageCircle, Search } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { SellerHeader } from '../components/SellerHeader.jsx'
-import { getRegisteredCustomers } from '../services/api.js'
+import { getMockComplaints } from '../services/api.js'
 
 export function SellerComplaintsPage() {
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState('')
-  const registeredCustomers = getRegisteredCustomers()
-  const filteredCustomers = useMemo(
+  const complaints = getMockComplaints()
+  const filteredComplaints = useMemo(
     () =>
-      registeredCustomers.filter((customer) =>
-        customer.emailAddress
+      complaints.filter((complaint) =>
+        `${complaint.customerEmail} ${complaint.complaintId}`
           .toLowerCase()
           .includes(searchQuery.trim().toLowerCase()),
       ),
-    [registeredCustomers, searchQuery],
+    [complaints, searchQuery],
   )
 
-  const openComplaint = (customerId) => {
-    navigate(`/seller/complaints/${encodeURIComponent(customerId)}`)
+  const openComplaint = (complaintId) => {
+    navigate(`/seller/complaints/${encodeURIComponent(complaintId)}`)
   }
 
   return (
@@ -43,7 +43,7 @@ export function SellerComplaintsPage() {
             htmlFor="customer-id-search"
             className="block text-sm font-semibold text-[#26352F]"
           >
-            Customer ID
+            Complaint or customer ID
           </label>
           <div className="relative mt-2">
             <Search
@@ -55,19 +55,19 @@ export function SellerComplaintsPage() {
               type="search"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search by customer ID"
+              placeholder="Search complaints"
               className="h-12 w-full rounded-xl border border-[#D8E1DC] bg-white pl-12 pr-4 text-sm text-[#26352F] transition placeholder:text-[#97A39D] focus:border-[#16866A] focus:ring-4 focus:ring-[#DDF3E9]"
             />
           </div>
 
           <div className="mt-6">
-            {filteredCustomers.length > 0 ? (
+            {filteredComplaints.length > 0 ? (
               <div className="divide-y divide-[#EDF1EE] rounded-xl border border-[#D8E1DC]">
-                {filteredCustomers.map((customer) => (
+                {filteredComplaints.map((complaint) => (
                   <button
-                    key={customer.emailAddress}
+                    key={complaint.complaintId}
                     type="button"
-                    onClick={() => openComplaint(customer.emailAddress)}
+                    onClick={() => openComplaint(complaint.complaintId)}
                     className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition hover:bg-[#F7FAF7]"
                   >
                     <div className="flex items-center gap-3">
@@ -79,10 +79,10 @@ export function SellerComplaintsPage() {
                       </div>
                       <div>
                         <p className="text-sm font-bold text-[#26352F]">
-                          {customer.emailAddress}
+                          {complaint.complaintId}
                         </p>
                         <p className="mt-1 text-xs text-[#68786F]">
-                          Customer ID
+                          {complaint.customerEmail}
                         </p>
                       </div>
                     </div>
@@ -96,10 +96,10 @@ export function SellerComplaintsPage() {
             ) : (
               <div className="rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 py-10 text-center">
                 <p className="font-bold text-[#26352F]">
-                  No customer IDs found
+                  No complaints found
                 </p>
                 <p className="mt-2 text-sm text-[#68786F]">
-                  Register a customer to make a complaint ID available.
+                  Submitted complaints will appear here.
                 </p>
               </div>
             )}

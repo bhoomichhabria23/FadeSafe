@@ -31,7 +31,6 @@ export function SignupPage() {
   const [fullName, setFullName] = useState('')
   const [emailAddress, setEmailAddress] = useState('')
   const [accountType, setAccountType] = useState('')
-  const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [otp, setOtp] = useState('')
   const [formErrors, setFormErrors] = useState({})
   const [apiError, setApiError] = useState('')
@@ -61,9 +60,6 @@ export function SignupPage() {
     }
     if (!accountType) {
       nextErrors.accountType = 'Choose an account type.'
-    }
-    if (!acceptedTerms) {
-      nextErrors.acceptedTerms = 'Accept the terms to continue.'
     }
     setFormErrors(nextErrors)
     return Object.keys(nextErrors).length === 0
@@ -225,19 +221,25 @@ export function SignupPage() {
   }
 
   return (
-    <AuthLayout headline="Save it before it fades.">
+    <AuthLayout
+      headline="Save it before it fades."
+      formWidth="520px"
+    >
       {stage === 'details' ? (
-        <>
-          <div className="mb-8">
-            <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#16866A]">
-              FadeSafe signup
-            </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#103D32]">
-              Create your account
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-[#68786F]">
-              Save purchase proof and warranty history in one place.
-            </p>
+        <div className="relative rounded-[1.75rem] border border-[#E2ECE6] bg-white px-5 py-6 shadow-[0_24px_60px_rgba(16,61,50,0.12)] sm:px-7">
+          <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#DDF3E9]/70 blur-2xl" />
+          <div className="relative">
+            <div className="mb-8">
+              <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#16866A]">
+                FadeSafe signup
+              </p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#103D32]">
+                Create your account
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-[#68786F]">
+                Save purchase proof and warranty history in one place.
+              </p>
+            </div>
           </div>
 
           <form onSubmit={handleDetailsSubmit} noValidate>
@@ -317,31 +319,6 @@ export function SignupPage() {
                 ) : null}
               </fieldset>
 
-              <div>
-                <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#68786F]">
-                  <input
-                    type="checkbox"
-                    checked={acceptedTerms}
-                    onChange={(event) => {
-                      setAcceptedTerms(event.target.checked)
-                      setFormErrors((currentErrors) => ({
-                        ...currentErrors,
-                        acceptedTerms: '',
-                      }))
-                    }}
-                    aria-invalid={Boolean(formErrors.acceptedTerms)}
-                    className="mt-1 h-4 w-4 rounded border-[#C8D2CD] accent-[#16866A]"
-                  />
-                  <span>
-                    I agree to the Terms and Privacy Policy for using FadeSafe.
-                  </span>
-                </label>
-                {formErrors.acceptedTerms ? (
-                  <p role="alert" className="mt-2 text-sm text-[#A33E38]">
-                    {formErrors.acceptedTerms}
-                  </p>
-                ) : null}
-              </div>
             </div>
 
             {apiError ? (
@@ -353,7 +330,7 @@ export function SignupPage() {
             <button
               type="submit"
               disabled={isSendingOtp}
-              className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#103D32] px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(16,61,50,0.18)] transition hover:bg-[#0C3128] disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#103D32_0%,#16866A_100%)] px-5 text-sm font-bold text-white shadow-[0_14px_28px_rgba(16,61,50,0.20)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_34px_rgba(16,61,50,0.24)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSendingOtp ? (
                 <LoaderCircle
@@ -365,41 +342,44 @@ export function SignupPage() {
             </button>
           </form>
 
-          <p className="mt-8 text-center text-sm text-[#68786F]">
-            Already have an account?{' '}
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-2 text-center text-base text-[#68786F]">
+            <span>Already have an account?</span>
             <Link
               to="/login"
-              className="font-bold text-[#16866A] transition hover:text-[#103D32]"
+              className="font-semibold text-[#16866A] transition hover:text-[#103D32]"
             >
               Log in
             </Link>
-          </p>
-        </>
+          </div>
+        </div>
       ) : null}
 
       {stage === 'otp' ? (
-        <>
-          <div className="mb-8">
-            <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#16866A]">
-              Verify your email
-            </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#103D32]">
-              Enter your OTP
-            </h2>
+        <div className="relative rounded-[1.75rem] border border-[#E2ECE6] bg-white px-5 py-6 shadow-[0_24px_60px_rgba(16,61,50,0.12)] sm:px-7">
+          <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#DDF3E9]/70 blur-2xl" />
+          <div className="relative">
+            <div className="mb-8">
+              <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#16866A]">
+                Verify your email
+              </p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#103D32]">
+                Enter your OTP
+              </h2>
+            </div>
+            <OtpVerification
+              emailAddress={emailAddress}
+              otp={otp}
+              onOtpChange={handleOtpChange}
+              onVerify={handleVerify}
+              onResend={handleResend}
+              onChangeEmail={handleChangeEmail}
+              isVerifying={isVerifying}
+              isResending={isResending}
+              error={apiError}
+              notice={otpNotice}
+            />
           </div>
-          <OtpVerification
-            emailAddress={emailAddress}
-            otp={otp}
-            onOtpChange={handleOtpChange}
-            onVerify={handleVerify}
-            onResend={handleResend}
-            onChangeEmail={handleChangeEmail}
-            isVerifying={isVerifying}
-            isResending={isResending}
-            error={apiError}
-            notice={otpNotice}
-          />
-        </>
+        </div>
       ) : null}
 
     </AuthLayout>
@@ -436,7 +416,7 @@ function AccountCard({ icon: Icon, title, description, selected, onClick }) {
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`rounded-2xl border p-4 text-left transition ${
+      className={`min-h-32 rounded-2xl border p-5 text-left shadow-[0_8px_20px_rgba(16,61,50,0.05)] transition hover:-translate-y-0.5 ${
         selected
           ? 'border-[#16866A] bg-[#F2FAF6] shadow-[0_8px_24px_rgba(22,134,106,0.10)]'
           : 'border-[#D8E1DC] bg-white hover:border-[#A7C8BA]'

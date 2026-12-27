@@ -38,7 +38,10 @@ export function ReceiptQrPage() {
     )
   }
 
-  const receiptLink = `${globalThis.location.origin}/receipt/${receiptDetails.receiptId}`
+  const receiptToken =
+    receiptDetails.token ||
+    receiptDetails.receiptId
+  const receiptLink = `${window.location.origin}/r/${receiptToken}`
 
   const handleCopyLink = async () => {
     try {

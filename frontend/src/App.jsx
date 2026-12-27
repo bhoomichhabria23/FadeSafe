@@ -8,12 +8,13 @@ import { RoleGuard } from './components/RoleGuard.jsx'
 import { CustomerReceiptPage } from './pages/CustomerReceiptPage.jsx'
 import { CustomerWarrantiesPage } from './pages/CustomerWarrantiesPage.jsx'
 import { CustomerReceiptDetailPage } from './pages/CustomerReceiptDetailPage.jsx'
+import { PublicReceiptPage } from './pages/PublicReceiptPage.jsx'
+import { CustomerComplaintPage } from './pages/CustomerComplaintPage.jsx'
 import { CustomerUploadOldBillPage } from './pages/CustomerUploadOldBillPage.jsx'
 import {
   CustomerDashboard,
   SellerDashboard,
 } from './pages/DashboardPages.jsx'
-import { InProgressPage } from './pages/InProgressPage.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
 import { ReceiptQrPage } from './pages/ReceiptQrPage.jsx'
 import { SellerComplaintPage } from './pages/SellerComplaintPage.jsx'
@@ -29,6 +30,7 @@ function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/r/:token" element={<PublicReceiptPage />} />
         <Route element={<RoleGuard requiredRole="customer" />}>
           <Route
             path="/customer/dashboard"
@@ -52,7 +54,11 @@ function App() {
           />
           <Route
             path="/customer/complaints"
-            element={<InProgressPage />}
+            element={<CustomerComplaintPage />}
+          />
+          <Route
+            path="/customer/complaints/:receiptId"
+            element={<CustomerComplaintPage />}
           />
         </Route>
         <Route element={<RoleGuard requiredRole="seller" />}>

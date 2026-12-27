@@ -62,15 +62,20 @@ export function LoginOtpVerification({
   return (
     <form onSubmit={handleSubmit} noValidate>
       <div className="mt-7">
-        <h3 className="text-base font-bold text-[#26352F]">
-          6-digit verification code
-        </h3>
-        <p className="mt-2 text-sm leading-6 text-[#68786F]">
-          Enter the code sent to your email.
-        </p>
-        <p className="mt-1 text-xs font-semibold text-[#16866A]">
-          Demo OTP: 123456
-        </p>
+        <div className="relative overflow-hidden rounded-2xl border border-[#D7E9E1] bg-[linear-gradient(135deg,#F7FAF7_0%,#EDF8F3_100%)] px-5 py-4 shadow-[0_10px_24px_rgba(16,61,50,0.06)]">
+          <div className="absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#DDF3E9]/80" />
+          <div className="relative">
+            <h3 className="text-base font-bold text-[#26352F]">
+              6-digit verification code
+            </h3>
+            <p className="mt-2 text-sm leading-6 text-[#68786F]">
+              Enter the code sent to your email.
+            </p>
+            <p className="mt-2 inline-flex rounded-full bg-[#DDF3E9] px-3 py-1 text-xs font-bold text-[#16866A]">
+              Demo OTP: 123456
+            </p>
+          </div>
+        </div>
 
         <div
           className="mt-4 grid grid-cols-6 gap-2 sm:gap-3"
@@ -93,7 +98,7 @@ export function LoginOtpVerification({
               onKeyDown={(event) => handleKeyDown(index, event)}
               aria-label={`Verification code digit ${index + 1}`}
               aria-invalid={Boolean(visibleError)}
-              className={`h-14 min-w-0 rounded-xl border bg-white text-center text-xl font-bold text-[#103D32] transition focus:border-[#16866A] focus:ring-4 focus:ring-[#DDF3E9] sm:h-[58px] ${
+              className={`h-14 min-w-0 rounded-xl border-2 bg-white text-center text-xl font-bold text-[#103D32] shadow-[0_8px_18px_rgba(16,61,50,0.07)] transition focus:-translate-y-0.5 focus:border-[#16866A] focus:ring-4 focus:ring-[#DDF3E9] sm:h-[58px] ${
                 visibleError
                   ? 'border-[#C95D57] focus:border-[#C95D57] focus:ring-[#FCE9E7]'
                   : 'border-[#D8E1DC]'
@@ -116,7 +121,7 @@ export function LoginOtpVerification({
         <button
           type="submit"
           disabled={isVerifying}
-          className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#103D32] px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(16,61,50,0.18)] transition hover:bg-[#0C3128] disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#103D32_0%,#16866A_100%)] px-5 text-sm font-bold text-white shadow-[0_14px_28px_rgba(16,61,50,0.20)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_34px_rgba(16,61,50,0.24)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isVerifying ? (
             <LoaderCircle
@@ -129,11 +134,11 @@ export function LoginOtpVerification({
           {isVerifying ? 'Verifying...' : 'Verify and sign in'}
         </button>
 
-        <div className="mt-5 flex items-center justify-between gap-4 text-sm">
+        <div className="mt-5 grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={onChangeEmail}
-            className="font-semibold text-[#68786F] transition hover:text-[#103D32]"
+            className="h-11 rounded-xl border border-[#D8E1DC] bg-white text-sm font-semibold text-[#68786F] transition hover:border-[#16866A] hover:text-[#103D32]"
           >
             Change email
           </button>
@@ -141,7 +146,7 @@ export function LoginOtpVerification({
             type="button"
             onClick={onResend}
             disabled={isResending}
-            className="font-semibold text-[#16866A] transition hover:text-[#103D32] disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-11 rounded-xl border border-[#D8E1DC] bg-[#F7FAF7] text-sm font-semibold text-[#16866A] transition hover:border-[#16866A] hover:text-[#103D32] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isResending ? 'Resending...' : 'Resend code'}
           </button>

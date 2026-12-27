@@ -11,12 +11,29 @@ import { Link } from 'react-router-dom'
 import { useParams } from 'react-router-dom'
 import { SellerHeader } from '../components/SellerHeader.jsx'
 import { getCurrentUser } from '../services/api.js'
+import { getMockComplaintById } from '../services/api.js'
 
 export function SellerComplaintPage() {
-  const { customerId } = useParams()
+  const { customerId: complaintId } = useParams()
   const currentUser = getCurrentUser()
-  const customerIdentifier = customerId || ''
-  const [messages, setMessages] = useState([])
+  const complaint = getMockComplaintById(
+    decodeURIComponent(complaintId || ''),
+  )
+  const customerIdentifier =
+    complaint?.customerEmail ||
+    decodeURIComponent(complaintId || '')
+  const [messages, setMessages] = useState(
+    complaint
+      ? [
+          {
+            sender: 'customer',
+            name: complaint.customerName,
+            time: 'Submitted',
+            text: complaint.description,
+          },
+        ]
+      : [],
+  )
   const [reply, setReply] = useState('')
   const [decision, setDecision] = useState('Awaiting seller')
 
@@ -151,6 +168,18 @@ export function SellerComplaintPage() {
                   label="Customer ID"
                   value={customerIdentifier}
                 />
+                {complaint ? (
+                  <>
+                    <CaseDetail
+                      label="Receipt"
+                      value={complaint.receiptId}
+                    />
+                    <CaseDetail
+                      label="Issue"
+                      value={complaint.issueType}
+                    />
+                  </>
+                ) : null}
               </dl>
             </div>
 

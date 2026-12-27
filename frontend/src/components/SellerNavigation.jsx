@@ -1,28 +1,22 @@
-import {
-  FileText,
-  Mail,
-  ReceiptText,
-} from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 export function SellerNavigation() {
   return (
-    <nav className="min-w-0 flex-1">
+    <nav className="hidden flex-1 items-center justify-center lg:flex">
       <div className="flex items-center justify-center gap-1 overflow-x-auto">
         <SellerNavLink
           to="/seller/dashboard"
-          icon={ReceiptText}
           end
         >
           Overview
         </SellerNavLink>
-        <SellerNavLink to="/seller/receipts/new" icon={FileText}>
+        <SellerNavLink to="/seller/receipts/new">
           Receipts
         </SellerNavLink>
-        <SellerNavLink to="/seller/complaints" icon={Mail}>
+        <SellerNavLink to="/seller/complaints">
           Complaints
         </SellerNavLink>
-        <SellerNavLink to="/seller/bills" icon={FileText}>
+        <SellerNavLink to="/seller/bills">
           Old bill approvals
         </SellerNavLink>
       </div>
@@ -30,20 +24,19 @@ export function SellerNavigation() {
   )
 }
 
-function SellerNavLink({ to, icon: Icon, end, children }) {
+function SellerNavLink({ to, end, children }) {
   return (
     <NavLink
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex h-12 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-semibold transition xl:px-4 ${
+        `whitespace-nowrap rounded-lg px-3 py-2 text-base font-semibold transition xl:px-4 ${
           isActive
-            ? 'border-[#16866A] text-[#103D32]'
-            : 'border-transparent text-[#68786F] hover:text-[#103D32]'
+            ? 'bg-[#DDF3E9] text-[#103D32]'
+            : 'text-[#D7E7E1] hover:bg-white/10 hover:text-white'
         }`
       }
     >
-      <Icon className="h-4 w-4" aria-hidden="true" />
       {children}
     </NavLink>
   )

@@ -112,9 +112,11 @@ export function LoginPage() {
 
   return (
     <AuthLayout headline="Your warranty proof, safe from fading.">
-      <div>
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#DDF3E9] text-[#16866A]">
-          <LockKeyhole className="h-6 w-6" aria-hidden="true" />
+      <div className="relative overflow-hidden rounded-[1.75rem] border border-[#E2ECE6] bg-[linear-gradient(145deg,#FFFFFF_0%,#F7FAF7_100%)] px-5 py-7 shadow-[0_24px_60px_rgba(16,61,50,0.14)] backdrop-blur-xl sm:px-8">
+        <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#DDF3E9]/70 blur-2xl" />
+        <div className="relative">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[linear-gradient(145deg,#DDF3E9_0%,#C4E8D8_100%)] text-[#16866A] shadow-[0_12px_28px_rgba(22,134,106,0.16)]">
+          <LockKeyhole className="h-7 w-7" aria-hidden="true" />
         </div>
         <p className="mt-7 text-sm font-bold uppercase tracking-[0.14em] text-[#16866A]">
           Welcome to FadeSafe
@@ -126,52 +128,54 @@ export function LoginPage() {
           Use your email to access your receipts, warranties and complaints.
         </p>
 
-        <form onSubmit={handleSendOtp} noValidate>
-          <div className="mt-7">
-            <FormField
-              id="login-email"
-              label="Email address"
-              type="email"
-              value={emailAddress}
-              onChange={handleEmailChange}
-              onBlur={validateEmailAddress}
-              error={emailError}
-              placeholder="you@example.com"
-              autoComplete="email"
-              icon={Mail}
-            />
+        {stage === 'email' ? (
+          <form onSubmit={handleSendOtp} noValidate>
+            <div className="mt-7">
+              <FormField
+                id="login-email"
+                label="Email address"
+                type="email"
+                value={emailAddress}
+                onChange={handleEmailChange}
+                onBlur={validateEmailAddress}
+                error={emailError}
+                placeholder="you@example.com"
+                autoComplete="email"
+                icon={Mail}
+              />
 
-            {apiError && stage === 'email' ? (
-              <div role="alert" className="mt-3 text-sm text-[#A33E38]">
-                <p>{apiError}</p>
-                {showSignupLink ? (
-                  <Link
-                    to="/signup"
-                    className="mt-1 inline-block font-bold text-[#16866A] hover:text-[#103D32]"
-                  >
-                    Create a FadeSafe account
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
+              {apiError ? (
+                <div role="alert" className="mt-3 text-sm text-[#A33E38]">
+                  <p>{apiError}</p>
+                  {showSignupLink ? (
+                    <Link
+                      to="/signup"
+                      className="mt-1 inline-block font-bold text-[#16866A] hover:text-[#103D32]"
+                    >
+                      Create a FadeSafe account
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
 
-            <button
-              type="submit"
-              disabled={isSendingOtp}
-              className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl border border-[#AFCFBE] bg-[#DDF3E9] px-5 text-sm font-bold text-[#103D32] transition hover:border-[#16866A] hover:bg-[#CDEADC] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSendingOtp ? (
-                <LoaderCircle
-                  className="h-5 w-5 animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Mail className="h-5 w-5" aria-hidden="true" />
-              )}
-              {isSendingOtp ? 'Sending code...' : 'Send code'}
-            </button>
-          </div>
-        </form>
+              <button
+                type="submit"
+                disabled={isSendingOtp}
+                className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#103D32_0%,#16866A_100%)] px-5 text-sm font-bold text-white shadow-[0_14px_28px_rgba(16,61,50,0.20)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_34px_rgba(16,61,50,0.24)] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSendingOtp ? (
+                  <LoaderCircle
+                    className="h-5 w-5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Mail className="h-5 w-5" aria-hidden="true" />
+                )}
+                {isSendingOtp ? 'Sending code...' : 'Send code'}
+              </button>
+            </div>
+          </form>
+        ) : null}
 
         {stage === 'otp' ? (
           <LoginOtpVerification
@@ -187,15 +191,16 @@ export function LoginPage() {
           />
         ) : null}
 
-        <p className="mt-8 text-sm text-[#68786F]">
-          New shop owner?{' '}
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-2 text-center text-base text-[#68786F]">
+          <span>New shop owner?</span>
           <Link
             to="/signup"
-            className="font-bold text-[#16866A] transition hover:text-[#103D32]"
+            className="font-semibold text-[#16866A] transition hover:text-[#103D32]"
           >
             Register your shop
           </Link>
-        </p>
+        </div>
+        </div>
       </div>
     </AuthLayout>
   )
