@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useAuth, useSignUp } from '@clerk/react'
 import {
   Check,
   Clock3,
@@ -16,17 +17,29 @@ import { FormField } from '../components/FormField.jsx'
 import { OtpVerification } from '../components/OtpVerification.jsx'
 import {
   completeShopOwnerSignup,
-  approveShopOwnerDemo,
-  loginMockUser,
-  registerMockUser,
-  sendSignupOtp,
-  verifySignupOtp,
+  registerUser,
 } from '../services/api.js'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const clerkFieldLabels = {
+  email_address: 'email address',
+  first_name: 'first name',
+  last_name: 'last name',
+  legal_accepted: 'terms acceptance',
+  password: 'password (turn off Password in Clerk for email-code-only signup)',
+  username: 'username',
+}
+
+const throwClerkError = (error, fallbackMessage) => {
+  if (error) {
+    throw new Error(error.longMessage || error.message || fallbackMessage)
+  }
+}
 
 export function SignupPage() {
   const navigate = useNavigate()
+  const { signUp } = useSignUp()
+  const { getToken } = useAuth()
   const [stage, setStage] = useState('details')
   const [fullName, setFullName] = useState('')
   const [emailAddress, setEmailAddress] = useState('')
@@ -73,11 +86,18 @@ export function SignupPage() {
     }
     setIsSendingOtp(true)
     try {
-      await sendSignupOtp({
+      const [firstName, ...remainingName] = fullName.trim().split(/\s+/)
+      const { error } = await signUp.create({
         emailAddress: emailAddress.trim(),
-        fullName: fullName.trim(),
-        accountType,
+        firstName,
+        legalAccepted: acceptedTerms,
+        ...(remainingName.length
+          ? { lastName: remainingName.join(' ') }
+          : {}),
       })
+      throwClerkError(error, 'Could not start account creation.')
+      const sendResult = await signUp.verifications.sendEmailCode()
+      throwClerkError(sendResult.error, 'Could not send the email code.')
       setStage('otp')
     } catch (error) {
       setApiError(error.message)
@@ -90,7 +110,34 @@ export function SignupPage() {
     setApiError('')
     setIsVerifying(true)
     try {
-      await verifySignupOtp(otp)
+      const emailAlreadyVerified =
+        signUp.status === 'missing_requirements' &&
+        !signUp.unverifiedFields?.includes('email_address')
+      if (!emailAlreadyVerified) {
+        const verifyResult = await signUp.verifications.verifyEmailCode({
+          code: otp,
+        })
+        throwClerkError(verifyResult.error, 'The code could not be verified.')
+      }
+
+      const missingFields = signUp.missingFields || []
+      if (missingFields.includes('legal_accepted') && acceptedTerms) {
+        const updateResult = await signUp.update({ legalAccepted: true })
+        throwClerkError(
+          updateResult.error,
+          'Could not confirm the terms acceptance.',
+        )
+      }
+      if (signUp.status !== 'complete') {
+        const remainingFields = (signUp.missingFields || [])
+          .map((field) => clerkFieldLabels[field] || field)
+          .join(', ')
+        throw new Error(
+          remainingFields
+            ? `The email code was accepted, but Clerk still requires: ${remainingFields}.`
+            : 'The email code was accepted, but Clerk could not complete account creation. Check User & authentication settings.',
+        )
+      }
       if (accountType === 'shopOwner') {
         setShopDetails((currentDetails) => ({
           ...currentDetails,
@@ -98,13 +145,21 @@ export function SignupPage() {
         }))
         setStage('shopDetails')
       } else {
-        registerMockUser({
-          emailAddress,
+        const finalizeResult = await signUp.finalize()
+        throwClerkError(
+          finalizeResult?.error,
+          'Could not finish creating your account.',
+        )
+        const user = await registerUser({
           fullName,
           role: 'customer',
-        })
-        loginMockUser(emailAddress)
-        navigate('/customer/dashboard', { replace: true })
+        }, await getToken())
+        navigate(
+          user.role === 'seller'
+            ? '/seller/dashboard'
+            : '/customer/dashboard',
+          { replace: true },
+        )
       }
     } catch (error) {
       setApiError(error.message)
@@ -118,12 +173,9 @@ export function SignupPage() {
     setOtpNotice('')
     setIsResending(true)
     try {
-      await sendSignupOtp({
-        emailAddress: emailAddress.trim(),
-        fullName: fullName.trim(),
-        accountType,
-      })
-      setOtpNotice('A fresh demo OTP is ready.')
+      const sendResult = await signUp.verifications.sendEmailCode()
+      throwClerkError(sendResult.error, 'Could not resend the email code.')
+      setOtpNotice('A fresh code has been sent to your email.')
     } catch (error) {
       setApiError(error.message)
     } finally {
@@ -132,6 +184,7 @@ export function SignupPage() {
   }
 
   const handleChangeEmail = () => {
+    signUp.reset()
     setStage('details')
     setOtp('')
     setApiError('')
@@ -168,22 +221,25 @@ export function SignupPage() {
     setApiError('')
     setIsCompletingSignup(true)
     try {
-      await completeShopOwnerSignup({
-        emailAddress,
+      const finalizeResult = await signUp.finalize()
+      throwClerkError(
+        finalizeResult?.error,
+        'Could not finish creating your account.',
+      )
+      const user = await completeShopOwnerSignup({
         fullName,
         shopDetails,
-      })
-      setStage('pending')
+      }, await getToken())
+      if (user.status === 'active') {
+        navigate('/seller/dashboard', { replace: true })
+      } else {
+        setStage('pending')
+      }
     } catch (error) {
       setApiError(error.message)
     } finally {
       setIsCompletingSignup(false)
     }
-  }
-
-  const handleApproveDemo = () => {
-    approveShopOwnerDemo(emailAddress)
-    navigate('/seller/dashboard', { replace: true })
   }
 
   const updateShopDetails = (field, value) => {
@@ -215,7 +271,7 @@ export function SignupPage() {
   if (stage === 'pending') {
     return (
       <SignupOnboardingLayout>
-        <PendingVerification onApproveDemo={handleApproveDemo} />
+        <PendingVerification />
       </SignupOnboardingLayout>
     )
   }
@@ -681,7 +737,7 @@ function ShopDetailsForm({
   )
 }
 
-function PendingVerification({ onApproveDemo }) {
+function PendingVerification() {
   return (
     <div className="text-center">
       <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FFF3D9] text-[#9A6B16]">
@@ -697,13 +753,6 @@ function PendingVerification({ onApproveDemo }) {
         Your shop details are pending verification. You can log in after the
         review is complete.
       </p>
-      <button
-        type="button"
-        onClick={onApproveDemo}
-        className="mt-7 inline-flex h-12 items-center justify-center rounded-xl bg-[#103D32] px-5 text-sm font-bold text-white transition hover:bg-[#0C3128]"
-      >
-        Approve (demo only)
-      </button>
     </div>
   )
 }

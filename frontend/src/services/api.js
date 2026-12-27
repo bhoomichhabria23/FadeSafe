@@ -1,5 +1,43 @@
-const waitForMockResponse = (milliseconds) =>
-  new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds))
+const currentUserStorageKey = 'fadesafe_current_user'
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+let authTokenProvider
+
+const getBrowserStorage = () =>
+  typeof globalThis.localStorage === 'undefined'
+    ? null
+    : globalThis.localStorage
+
+const saveCurrentUser = (user) => {
+  const browserStorage = getBrowserStorage()
+  if (browserStorage) {
+    browserStorage.setItem(currentUserStorageKey, JSON.stringify(user))
+  }
+}
+
+export const setAuthTokenProvider = (provider) => {
+  authTokenProvider = provider
+}
+
+const requestApi = async (path, body, method = 'POST', authToken) => {
+  const token = authToken || (authTokenProvider && (await authTokenProvider()))
+  const headers = { 'Content-Type': 'application/json' }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const response = await fetch(`${apiBaseUrl}/api${path}`, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const payload = await response.json()
+  if (!response.ok) {
+    const error = new Error(payload.error || 'The request could not be completed.')
+    error.code = payload.code
+    throw error
+  }
+  return payload
+}
 
 const readImageAsDataUrl = (imageFile) =>
   new Promise((resolve, reject) => {
@@ -10,6 +48,7 @@ const readImageAsDataUrl = (imageFile) =>
     fileReader.readAsDataURL(imageFile)
   })
 
+<<<<<<< HEAD
 const registeredUsersStorageKey = 'fadesafe_registered_users'
 const currentUserStorageKey = 'fadesafe_current_user'
 const receiptsStorageKey = 'fadesafe_receipts'
@@ -366,13 +405,18 @@ export async function verifySignupOtp(otp) {
     success: true,
     message: 'Signup verified.',
   }
+=======
+export async function registerUser(userDetails, authToken) {
+  const { user } = await requestApi('/users', userDetails, 'POST', authToken)
+  saveCurrentUser(user)
+  return user
+>>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 }
 
 export async function completeShopOwnerSignup({
-  emailAddress,
   fullName,
   shopDetails,
-}) {
+}, authToken) {
   if (
     !shopDetails.shopName ||
     !shopDetails.ownerName ||
@@ -382,40 +426,56 @@ export async function completeShopOwnerSignup({
   ) {
     throw new Error('Complete your shop details.')
   }
-  await waitForMockResponse(750)
-  const stampImageDataUrl = await readImageAsDataUrl(
-    shopDetails.stampImage,
-  )
-  registerMockUser({
-    emailAddress,
+
+  const stampImageDataUrl = await readImageAsDataUrl(shopDetails.stampImage)
+  return registerUser({
     fullName,
     role: 'seller',
-    status: 'pending',
     shopName: shopDetails.shopName,
+<<<<<<< HEAD
     shopAddress: shopDetails.address,
+=======
+    ownerName: shopDetails.ownerName,
+    address: shopDetails.address,
+    phone: shopDetails.phone,
+>>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
     stampImageDataUrl,
-  })
-  return {
-    success: true,
-    status: 'pending_verification',
+  }, authToken)
+}
+
+export async function createReceipt(receiptDetails) {
+  return requestApi('/receipts', receiptDetails)
+}
+
+export async function getReceipt(receiptId) {
+  if (!receiptId) {
+    throw new Error('Receipt ID is required.')
+  }
+  return requestApi(
+    `/receipts/${encodeURIComponent(receiptId)}`,
+    undefined,
+    'GET',
+  )
+}
+
+export async function loadCurrentUser(authToken) {
+  const { user } = await requestApi('/users/me', undefined, 'GET', authToken)
+  saveCurrentUser(user)
+  return user
+}
+
+export function logoutMockUser() {
+  const browserStorage = getBrowserStorage()
+  if (browserStorage) {
+    browserStorage.removeItem(currentUserStorageKey)
   }
 }
 
-export function approveShopOwnerDemo(emailAddress) {
-  const matchingUser = findMockUserByEmail(emailAddress)
-  if (!matchingUser) {
-    throw new Error('Shop account was not found.')
-  }
-  matchingUser.status = 'active'
+export function getCurrentUser() {
   const browserStorage = getBrowserStorage()
-  if (browserStorage) {
-    const registeredUsers = mockUsers.filter(
-      (user) => !seedUsers.some((seedUser) => seedUser.emailAddress === user.emailAddress),
-    )
-    browserStorage.setItem(
-      registeredUsersStorageKey,
-      JSON.stringify(registeredUsers),
-    )
+  if (!browserStorage) {
+    return null
   }
-  return loginMockUser(emailAddress)
+  const savedUser = browserStorage.getItem(currentUserStorageKey)
+  return savedUser ? JSON.parse(savedUser) : null
 }

@@ -62,6 +62,7 @@ export function LoginOtpVerification({
   return (
     <form onSubmit={handleSubmit} noValidate>
       <div className="mt-7">
+<<<<<<< HEAD
         <div className="relative overflow-hidden rounded-2xl border border-[#D7E9E1] bg-[linear-gradient(135deg,#F7FAF7_0%,#EDF8F3_100%)] px-5 py-4 shadow-[0_10px_24px_rgba(16,61,50,0.06)]">
           <div className="absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#DDF3E9]/80" />
           <div className="relative">
@@ -76,6 +77,14 @@ export function LoginOtpVerification({
             </p>
           </div>
         </div>
+=======
+        <h3 className="text-base font-bold text-[#26352F]">
+          6-digit verification code
+        </h3>
+        <p className="mt-2 text-sm leading-6 text-[#68786F]">
+          Enter the code sent to your email.
+        </p>
+>>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 
         <div
           className="mt-4 grid grid-cols-6 gap-2 sm:gap-3"

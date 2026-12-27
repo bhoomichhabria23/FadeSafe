@@ -12,9 +12,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import { FormField } from '../components/FormField.jsx'
 import { SellerHeader } from '../components/SellerHeader.jsx'
 import {
+  createReceipt,
   getCurrentUser,
   saveMockReceipt,
 } from '../services/api.js'
+import { calculateWarrantyEndDate } from '../services/receiptDates.js'
 
 const initialReceiptDetails = {
   customerName: '',
@@ -35,7 +37,7 @@ export function SellerReceiptPage() {
   )
   const [formErrors, setFormErrors] = useState({})
   const [isSaving, setIsSaving] = useState(false)
-  const [receiptSaved, setReceiptSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const previewDetails = useMemo(
     () => ({
@@ -67,7 +69,7 @@ export function SellerReceiptPage() {
       ...currentErrors,
       [field]: '',
     }))
-    setReceiptSaved(false)
+    setSaveError('')
   }
 
   const validateReceiptDetails = () => {
@@ -100,6 +102,7 @@ export function SellerReceiptPage() {
       return
     }
     setIsSaving(true)
+<<<<<<< HEAD
     setReceiptSaved(false)
     await new Promise((resolve) =>
       globalThis.setTimeout(resolve, 750),
@@ -125,6 +128,21 @@ export function SellerReceiptPage() {
         },
       },
     })
+=======
+    setSaveError('')
+    try {
+      const { receipt } = await createReceipt({
+        ...receiptDetails,
+      })
+      navigate(`/seller/receipts/qr/${receipt.receiptId}`, {
+        replace: true,
+      })
+    } catch (error) {
+      setSaveError(error.message)
+    } finally {
+      setIsSaving(false)
+    }
+>>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
   }
 
   return (
@@ -321,16 +339,12 @@ export function SellerReceiptPage() {
               </div>
             </ReceiptFormSection>
 
-            {receiptSaved ? (
+            {saveError ? (
               <div
-                role="status"
-                className="mt-6 flex items-start gap-3 rounded-xl border border-[#BFE1D3] bg-[#F2FAF6] p-4 text-sm text-[#26352F]"
+                role="alert"
+                className="mt-6 rounded-xl border border-[#F0C4C1] bg-[#FFF6F5] p-4 text-sm text-[#A33E38]"
               >
-                <CheckCircle2
-                  className="h-5 w-5 shrink-0 text-[#16866A]"
-                  aria-hidden="true"
-                />
-                Receipt saved. A QR code is ready to share.
+                {saveError}
               </div>
             ) : null}
 
@@ -355,7 +369,7 @@ export function SellerReceiptPage() {
                 onClick={() => {
                   setReceiptDetails(initialReceiptDetails)
                   setFormErrors({})
-                  setReceiptSaved(false)
+                  setSaveError('')
                 }}
                 className="h-12 rounded-xl border border-[#D8E1DC] bg-white px-5 text-sm font-bold text-[#46574F] transition hover:border-[#16866A] hover:text-[#103D32]"
               >
@@ -484,16 +498,6 @@ function PreviewDetail({ label, value }) {
       <dd className="mt-1 text-sm font-bold text-[#26352F]">{value}</dd>
     </div>
   )
-}
-
-function calculateWarrantyEndDate(purchaseDate, warrantyPeriod) {
-  if (!purchaseDate) {
-    return ''
-  }
-  const endDate = new Date(`${purchaseDate}T00:00:00`)
-  const months = Number(warrantyPeriod.split(' ')[0])
-  endDate.setMonth(endDate.getMonth() + months)
-  return endDate.toISOString().slice(0, 10)
 }
 
 function formatPreviewDate(dateValue) {

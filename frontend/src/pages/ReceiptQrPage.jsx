@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   CheckCircle2,
@@ -8,13 +8,39 @@ import {
   Smartphone,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { SellerHeader } from '../components/SellerHeader.jsx'
+import { getReceipt } from '../services/api.js'
 
 export function ReceiptQrPage() {
-  const location = useLocation()
-  const receiptDetails = location.state?.receiptDetails
+  const { receiptId } = useParams()
+  const [receiptDetails, setReceiptDetails] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
   const [copyNotice, setCopyNotice] = useState('')
+
+  useEffect(() => {
+    let isCurrent = true
+    getReceipt(receiptId)
+      .then(({ receipt }) => {
+        if (isCurrent) {
+          setReceiptDetails(receipt)
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setLoadError(error.message)
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsLoading(false)
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [receiptId])
 
   if (!receiptDetails) {
     return (
@@ -22,10 +48,10 @@ export function ReceiptQrPage() {
         <SellerHeader />
         <main className="mx-auto max-w-xl px-5 py-20 text-center">
           <h1 className="text-3xl font-bold text-[#103D32]">
-            Receipt not available
+            {isLoading ? 'Loading receipt...' : 'Receipt not available'}
           </h1>
           <p className="mt-3 text-sm leading-6 text-[#68786F]">
-            Create a receipt first to generate its QR code.
+            {loadError || 'Create a receipt first to generate its QR code.'}
           </p>
           <Link
             to="/seller/receipts/new"
@@ -38,10 +64,14 @@ export function ReceiptQrPage() {
     )
   }
 
+<<<<<<< HEAD
   const receiptToken =
     receiptDetails.token ||
     receiptDetails.receiptId
   const receiptLink = `${window.location.origin}/r/${receiptToken}`
+=======
+  const receiptLink = `${globalThis.location.origin}/receipt/${receiptId}`
+>>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 
   const handleCopyLink = async () => {
     try {

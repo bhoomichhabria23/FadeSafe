@@ -42,10 +42,7 @@ export function OtpVerification({
           </div>
           <div>
             <p className="text-sm font-semibold text-[#26352F]">
-              OTP sent to {emailAddress}
-            </p>
-            <p className="mt-1 text-sm text-[#68786F]">
-              Demo OTP: <span className="font-bold text-[#103D32]">123456</span>
+              Verification code sent to {emailAddress}
             </p>
           </div>
         </div>
