@@ -57,4 +57,107 @@ describe('auth api', () => {
     expect(getCurrentUser()).toBeNull()
     globalThis.localStorage = undefined
   })
+
+  it('stores a shop stamp data url in the mock seller profile', async () => {
+    const storedValues = new Map()
+    globalThis.localStorage = {
+      getItem: (key) => storedValues.get(key) || null,
+      setItem: (key, value) => storedValues.set(key, value),
+      removeItem: (key) => storedValues.delete(key),
+    }
+    globalThis.FileReader = class {
+      readAsDataURL() {
+        this.result = 'data:image/png;base64,dGVzdA=='
+        this.onload()
+      }
+    }
+
+    const { completeShopOwnerSignup } = await import('./api.js')
+    await completeShopOwnerSignup({
+      emailAddress: 'stamp.seller@example.com',
+      fullName: 'Stamp Seller',
+      shopDetails: {
+        shopName: 'Stamp Shop',
+        ownerName: 'Stamp Seller',
+        address: 'Demo address',
+        phone: '1234567890',
+        stampImage: {},
+      },
+    })
+
+    expect(findMockUserByEmail('stamp.seller@example.com')).toMatchObject({
+      stampImageDataUrl: 'data:image/png;base64,dGVzdA==',
+    })
+    globalThis.localStorage = undefined
+    globalThis.FileReader = undefined
+  })
+
+  it('updates an existing shop profile with a newly uploaded stamp', async () => {
+    const storedValues = new Map()
+    globalThis.localStorage = {
+      getItem: (key) => storedValues.get(key) || null,
+      setItem: (key, value) => storedValues.set(key, value),
+      removeItem: (key) => storedValues.delete(key),
+    }
+    globalThis.FileReader = class {
+      readAsDataURL() {
+        this.result = 'data:image/png;base64,bmV3'
+        this.onload()
+      }
+    }
+
+    const { completeShopOwnerSignup, registerMockUser } =
+      await import('./api.js')
+    registerMockUser({
+      emailAddress: 'existing.seller@example.com',
+      fullName: 'Existing Seller',
+      role: 'seller',
+      status: 'pending',
+      shopName: 'Existing Shop',
+    })
+    await completeShopOwnerSignup({
+      emailAddress: 'existing.seller@example.com',
+      fullName: 'Existing Seller',
+      shopDetails: {
+        shopName: 'Existing Shop',
+        ownerName: 'Existing Seller',
+        address: 'Demo address',
+        phone: '1234567890',
+        stampImage: {},
+      },
+    })
+
+    expect(findMockUserByEmail('existing.seller@example.com')).toMatchObject({
+      shopName: 'Existing Shop',
+      stampImageDataUrl: 'data:image/png;base64,bmV3',
+    })
+    globalThis.localStorage = undefined
+    globalThis.FileReader = undefined
+  })
+
+  it('uses a saved stamp when the registered mock profile is missing it', () => {
+    const storedValues = new Map()
+    storedValues.set(
+      'fadesafe_current_user',
+      JSON.stringify({
+        emailAddress: 'saved.stamp@example.com',
+        fullName: 'Saved Stamp Owner',
+        role: 'seller',
+        status: 'active',
+        shopName: 'Saved Stamp Shop',
+        stampImageDataUrl: 'data:image/png;base64,c2F2ZWQ=',
+      }),
+    )
+    globalThis.localStorage = {
+      getItem: (key) => storedValues.get(key) || null,
+      setItem: (key, value) => storedValues.set(key, value),
+      removeItem: (key) => storedValues.delete(key),
+    }
+
+    expect(getCurrentUser()).toMatchObject({
+      shopName: 'Saved Stamp Shop',
+      stampImageDataUrl: 'data:image/png;base64,c2F2ZWQ=',
+    })
+    globalThis.localStorage = undefined
+  })
 })

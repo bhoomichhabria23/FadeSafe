@@ -1,11 +1,20 @@
+import { useState } from 'react'
 import {
+  BarChart3,
+  CalendarDays,
+  ChevronDown,
   FileSearch,
+  Hourglass,
+  MessageCircle,
   Plus,
+  QrCode,
   ReceiptText,
+  ShieldCheck,
   Upload,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DashboardLayout } from '../components/DashboardLayout.jsx'
+import { getCurrentUser } from '../services/api.js'
 
 export function CustomerDashboard() {
   return (
@@ -49,45 +58,187 @@ export function CustomerDashboard() {
 }
 
 export function SellerDashboard() {
+  const currentUser = getCurrentUser()
+  const shopName = currentUser?.shopName || currentUser?.fullName || 'Your shop'
+  const [dateRange, setDateRange] = useState('Last 30 days')
+
   return (
-    <DashboardLayout>
+    <DashboardLayout showSellerNavigation>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#16866A]">
-            Seller dashboard
-          </p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-[#103D32] sm:text-4xl">
-            Warranty receipts
+          <h1 className="text-3xl font-bold tracking-tight text-[#103D32] sm:text-4xl">
+            Overview
           </h1>
-          <p className="mt-3 text-sm leading-6 text-[#68786F]">
-            Create QR warranty receipts and keep track of recent records.
+          <p className="mt-2 text-sm leading-6 text-[#68786F]">
+            Welcome back, {shopName}
           </p>
         </div>
-        <Link
-          to="/seller/receipts/new"
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#16866A] px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(22,134,106,0.22)] transition hover:bg-[#103D32]"
-        >
-          <Plus className="h-5 w-5" aria-hidden="true" />
-          New receipt
-        </Link>
+        <label className="relative flex h-11 items-center gap-2 rounded-xl border border-[#D8E1DC] bg-white px-4 text-sm font-semibold text-[#46574F]">
+          <CalendarDays className="h-4 w-4" aria-hidden="true" />
+          <select
+            aria-label="Dashboard date range"
+            value={dateRange}
+            onChange={(event) => setDateRange(event.target.value)}
+            className="appearance-none bg-transparent pr-6 text-sm font-semibold text-[#46574F] focus:outline-none"
+          >
+            <option>Last 30 days</option>
+            <option>Last 7 days</option>
+            <option>Last 90 days</option>
+            <option>This year</option>
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute right-4 h-4 w-4 text-[#68786F]"
+            aria-hidden="true"
+          />
+        </label>
       </div>
 
-      <section className="mt-10">
-        <h2 className="text-lg font-bold text-[#103D32]">Recent receipts</h2>
-        <div className="mt-4 rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_40px_rgba(16,61,50,0.07)]">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#DDF3E9] text-[#16866A]">
-              <ReceiptText className="h-6 w-6" aria-hidden="true" />
-            </div>
+      <section className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <DashboardMetric
+          icon={ReceiptText}
+          value="0"
+          label="Total receipts"
+          color="emerald"
+        />
+        <DashboardMetric
+          icon={ShieldCheck}
+          value="0"
+          label="Active warranties"
+          color="green"
+        />
+        <DashboardMetric
+          icon={Hourglass}
+          value="0"
+          label="Pending verifications"
+          color="amber"
+        />
+        <DashboardMetric
+          icon={MessageCircle}
+          value="0"
+          label="Open complaints"
+          color="rose"
+        />
+      </section>
+
+      <section className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.75fr)]">
+        <div className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="font-bold text-[#26352F]">No receipts yet</p>
-              <p className="mt-1 text-sm leading-6 text-[#68786F]">
-                Create your first QR warranty receipt to see it here.
+              <h2 className="text-lg font-bold text-[#103D32]">
+                Warranty analytics
+              </h2>
+              <p className="mt-1 text-sm text-[#68786F]">
+                Receipt and warranty activity
+              </p>
+            </div>
+            <BarChart3
+              className="h-5 w-5 text-[#16866A]"
+              aria-hidden="true"
+            />
+          </div>
+          <div className="mt-6 flex min-h-52 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
+            <div>
+              <p className="font-bold text-[#26352F]">
+                No analytics data yet
+              </p>
+              <p className="mt-2 text-sm text-[#68786F]">
+                Warranty activity will appear after receipts are created.
               </p>
             </div>
           </div>
         </div>
+
+        <div className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-bold text-[#103D32]">
+                Pending verifications
+              </h2>
+              <p className="mt-1 text-sm text-[#68786F]">
+                Warranty proofs awaiting review
+              </p>
+            </div>
+            <Hourglass
+              className="h-5 w-5 text-[#9A6B16]"
+              aria-hidden="true"
+            />
+          </div>
+          <div className="mt-6 flex min-h-52 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
+            <p className="text-sm font-semibold text-[#68786F]">
+              No pending verifications
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.75fr)]">
+        <div className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-lg font-bold text-[#103D32]">
+              Recent warranty receipts
+            </h2>
+            <Link
+              to="/seller/receipts/new"
+              className="text-sm font-bold text-[#16866A] hover:text-[#103D32]"
+            >
+              View all
+            </Link>
+          </div>
+          <div className="mt-5 flex min-h-44 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
+            <div>
+              <p className="font-bold text-[#26352F]">
+                No warranty receipts yet
+              </p>
+              <p className="mt-2 text-sm text-[#68786F]">
+                Create a receipt to start your warranty history.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="relative overflow-hidden rounded-[1.5rem] bg-[#103D32] p-6 text-white shadow-[0_18px_44px_rgba(16,61,50,0.18)]">
+          <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-[#16866A]/30" />
+          <div className="relative">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#DDF3E9] text-[#103D32]">
+              <QrCode className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="mt-5 text-xl font-bold">
+              Create a new warranty receipt
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#D7E7E1]">
+              Generate a QR warranty receipt for your customer.
+            </p>
+            <Link
+              to="/seller/receipts/new"
+              className="mt-6 inline-flex h-12 items-center gap-2 rounded-xl bg-[#DDF3E9] px-5 text-sm font-bold text-[#103D32] transition hover:bg-white"
+            >
+              <Plus className="h-5 w-5" aria-hidden="true" />
+              Create receipt
+            </Link>
+          </div>
+        </div>
       </section>
     </DashboardLayout>
+  )
+}
+
+function DashboardMetric({ icon: Icon, value, label, color }) {
+  const colorClasses = {
+    emerald: 'bg-[#DDF3E9] text-[#16866A]',
+    amber: 'bg-[#FFF3D9] text-[#9A6B16]',
+    green: 'bg-[#EDF7F2] text-[#16866A]',
+    rose: 'bg-[#FCE9E7] text-[#A33E38]',
+  }
+
+  return (
+    <div className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
+      <div
+        className={`flex h-11 w-11 items-center justify-center rounded-xl ${colorClasses[color]}`}
+      >
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </div>
+      <p className="mt-5 text-3xl font-bold text-[#103D32]">{value}</p>
+      <p className="mt-1 text-sm font-semibold text-[#68786F]">{label}</p>
+    </div>
   )
 }

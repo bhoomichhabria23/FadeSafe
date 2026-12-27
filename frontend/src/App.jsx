@@ -11,6 +11,8 @@ import {
 } from './pages/DashboardPages.jsx'
 import { InProgressPage } from './pages/InProgressPage.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
+import { ReceiptQrPage } from './pages/ReceiptQrPage.jsx'
+import { SellerReceiptPage } from './pages/SellerReceiptPage.jsx'
 import { SignupPage } from './pages/SignupPage.jsx'
 
 function App() {
@@ -33,8 +35,17 @@ function App() {
           <Route path="/seller/dashboard" element={<SellerDashboard />} />
           <Route
             path="/seller/receipts/new"
+            element={<SellerReceiptPage />}
+          />
+          <Route
+            path="/seller/receipts/qr"
+            element={<ReceiptQrPage />}
+          />
+          <Route
+            path="/seller/complaints"
             element={<InProgressPage />}
           />
+          <Route path="/seller/bills" element={<InProgressPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

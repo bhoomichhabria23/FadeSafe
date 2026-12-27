@@ -1,6 +1,15 @@
 const waitForMockResponse = (milliseconds) =>
   new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds))
 
+const readImageAsDataUrl = (imageFile) =>
+  new Promise((resolve, reject) => {
+    const fileReader = new FileReader()
+    fileReader.onload = () => resolve(fileReader.result)
+    fileReader.onerror = () =>
+      reject(new Error('The stamp image could not be read.'))
+    fileReader.readAsDataURL(imageFile)
+  })
+
 const registeredUsersStorageKey = 'fadesafe_registered_users'
 const currentUserStorageKey = 'fadesafe_current_user'
 
@@ -28,6 +37,7 @@ const seedUsers = [
   {
     emailAddress: 'seller@example.com',
     fullName: 'Demo Seller',
+    shopName: 'Demo Seller',
     role: 'seller',
     status: 'active',
   },
@@ -93,9 +103,32 @@ export function registerMockUser({
   fullName,
   role,
   status = 'active',
+  shopName,
+  stampImageDataUrl,
 }) {
   const existingUser = findMockUserByEmail(emailAddress)
   if (existingUser) {
+    Object.assign(existingUser, {
+      fullName: fullName.trim(),
+      role,
+      status,
+      shopName,
+      stampImageDataUrl,
+    })
+    const browserStorage = getBrowserStorage()
+    if (browserStorage) {
+      const registeredUsers = mockUsers.filter(
+        (user) =>
+          !seedUsers.some(
+            (seedUser) =>
+              seedUser.emailAddress === user.emailAddress,
+          ),
+      )
+      browserStorage.setItem(
+        registeredUsersStorageKey,
+        JSON.stringify(registeredUsers),
+      )
+    }
     return existingUser
   }
   const newUser = {
@@ -103,6 +136,8 @@ export function registerMockUser({
     fullName: fullName.trim(),
     role,
     status,
+    shopName,
+    stampImageDataUrl,
   }
   mockUsers.push(newUser)
   const browserStorage = getBrowserStorage()
@@ -142,7 +177,14 @@ export function getCurrentUser() {
     return null
   }
   const savedUser = browserStorage.getItem(currentUserStorageKey)
-  return savedUser ? JSON.parse(savedUser) : null
+  if (!savedUser) {
+    return null
+  }
+  const savedCurrentUser = JSON.parse(savedUser)
+  const matchingUser = findMockUserByEmail(savedCurrentUser.emailAddress)
+  return matchingUser
+    ? { ...matchingUser, ...savedCurrentUser }
+    : savedCurrentUser
 }
 
 export function logoutMockUser() {
@@ -178,11 +220,16 @@ export async function completeShopOwnerSignup({
     throw new Error('Complete your shop details.')
   }
   await waitForMockResponse(750)
+  const stampImageDataUrl = await readImageAsDataUrl(
+    shopDetails.stampImage,
+  )
   registerMockUser({
     emailAddress,
     fullName,
     role: 'seller',
     status: 'pending',
+    shopName: shopDetails.shopName,
+    stampImageDataUrl,
   })
   return {
     success: true,
