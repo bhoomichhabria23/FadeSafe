@@ -1,10 +1,48 @@
+import { useEffect, useState } from 'react'
+import { useAuth } from '@clerk/react'
 import { Navigate, Outlet } from 'react-router-dom'
-import { getCurrentUser } from '../services/api.js'
+import {
+  getCurrentUser,
+  loadCurrentUser,
+} from '../services/api.js'
 
 export function RoleGuard({ requiredRole }) {
-  const currentUser = getCurrentUser()
+  const { getToken, isLoaded, isSignedIn } = useAuth()
+  const [currentUser, setCurrentUser] = useState(getCurrentUser)
+  const [profileLoadFailed, setProfileLoadFailed] = useState(false)
 
-  if (!currentUser) {
+  useEffect(() => {
+    let isCurrent = true
+    if (isLoaded && isSignedIn && !currentUser) {
+      loadCurrentUser(getToken())
+        .then((user) => {
+          if (isCurrent) {
+            setCurrentUser(user)
+          }
+        })
+        .catch(() => {
+          if (isCurrent) {
+            setProfileLoadFailed(true)
+          }
+        })
+    }
+    return () => {
+      isCurrent = false
+    }
+  }, [currentUser, getToken, isLoaded, isSignedIn])
+
+  if (
+    !isLoaded ||
+    (isSignedIn && !currentUser && !profileLoadFailed)
+  ) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F7FAF7] text-sm text-[#68786F]">
+        Loading your FadeSafe account...
+      </main>
+    )
+  }
+
+  if (!isSignedIn || !currentUser) {
     return <Navigate to="/login" replace />
   }
 

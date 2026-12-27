@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+<<<<<<< HEAD
   findMockUserByEmail,
   getCustomerMockReceipts,
   getCurrentUser,
@@ -13,9 +14,36 @@ import {
   saveMockOldBill,
   verifyLoginOtp,
   verifySignupOtp,
+=======
+  completeShopOwnerSignup,
+  createReceipt,
+  getCurrentUser,
+  getReceipt,
+  loadCurrentUser,
+  logoutMockUser,
+  registerUser,
+  setAuthTokenProvider,
+>>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 } from './api.js'
 
+const demoUser = {
+  id: 'user-1',
+  emailAddress: 'customer@example.com',
+  fullName: 'Demo Customer',
+  role: 'customer',
+  status: 'active',
+}
+
+const setApiResponse = (payload, ok = true, status = 200) => {
+  globalThis.fetch = vi.fn().mockResolvedValue({
+    ok,
+    status,
+    json: async () => payload,
+  })
+}
+
 describe('auth api', () => {
+<<<<<<< HEAD
   it('sends a mock login otp', async () => {
     await expect(
       sendLoginOtp({ emailAddress: 'seller@example.com' }),
@@ -150,120 +178,171 @@ describe('auth api', () => {
 
   it('keeps the logged-in role in browser storage', () => {
     const storedValues = new Map()
+=======
+  let storedValues
+  let originalFetch
+  let originalFileReader
+
+  beforeEach(() => {
+    setAuthTokenProvider(undefined)
+    storedValues = new Map()
+    originalFetch = globalThis.fetch
+    originalFileReader = globalThis.FileReader
+>>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
     globalThis.localStorage = {
       getItem: (key) => storedValues.get(key) || null,
       setItem: (key, value) => storedValues.set(key, value),
       removeItem: (key) => storedValues.delete(key),
     }
+  })
 
-    loginMockUser('seller@example.com')
-    expect(getCurrentUser()).toMatchObject({ role: 'seller' })
-
-    logoutMockUser()
-    expect(getCurrentUser()).toBeNull()
+  afterEach(() => {
+    setAuthTokenProvider(undefined)
+    globalThis.fetch = originalFetch
+    globalThis.FileReader = originalFileReader
     globalThis.localStorage = undefined
   })
 
-  it('stores a shop stamp data url in the mock seller profile', async () => {
-    const storedValues = new Map()
-    globalThis.localStorage = {
-      getItem: (key) => storedValues.get(key) || null,
-      setItem: (key, value) => storedValues.set(key, value),
-      removeItem: (key) => storedValues.delete(key),
+  it('loads the signed-in user profile with the Clerk access token', async () => {
+    setApiResponse({ user: demoUser })
+
+    await expect(loadCurrentUser('clerk-session-token')).resolves.toEqual(demoUser)
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/users/me',
+      expect.objectContaining({
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer clerk-session-token',
+        },
+      }),
+    )
+    expect(getCurrentUser()).toEqual(demoUser)
+  })
+
+  it('creates a persistent receipt using the backend', async () => {
+    const receipt = {
+      receiptId: 'FS-ABC123',
+      customerName: 'Kareena',
+      productName: 'Washing machine',
     }
+    setApiResponse({ receipt })
+
+    await expect(
+      createReceipt({
+        customerName: 'Kareena',
+        customerEmail: 'kareena@example.com',
+        productName: 'Washing machine',
+      }),
+    ).resolves.toEqual({ receipt })
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/receipts',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('loads a saved receipt by its public ID', async () => {
+    const receipt = { receiptId: 'FS-ABC123', productName: 'Washing machine' }
+    setApiResponse({ receipt })
+
+    await expect(getReceipt('FS-ABC123')).resolves.toEqual({ receipt })
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/receipts/FS-ABC123',
+      expect.objectContaining({ method: 'GET' }),
+    )
+  })
+
+  it('creates a profile from the backend after Clerk verification', async () => {
+    setApiResponse({ user: demoUser })
+
+    await expect(
+      registerUser(
+        { fullName: demoUser.fullName, role: 'customer' },
+        'clerk-session-token',
+      ),
+    ).resolves.toEqual(demoUser)
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/users',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer clerk-session-token',
+        }),
+        body: JSON.stringify({
+          fullName: demoUser.fullName,
+          role: 'customer',
+        }),
+      }),
+    )
+    expect(getCurrentUser()).toEqual(demoUser)
+  })
+
+  it('sends seller profile details and stamp image to the backend', async () => {
     globalThis.FileReader = class {
       readAsDataURL() {
         this.result = 'data:image/png;base64,dGVzdA=='
         this.onload()
       }
     }
-
-    const { completeShopOwnerSignup } = await import('./api.js')
-    await completeShopOwnerSignup({
-      emailAddress: 'stamp.seller@example.com',
-      fullName: 'Stamp Seller',
-      shopDetails: {
+    setApiResponse({
+      user: {
+        ...demoUser,
+        role: 'seller',
+        status: 'pending',
         shopName: 'Stamp Shop',
-        ownerName: 'Stamp Seller',
-        address: 'Demo address',
-        phone: '1234567890',
-        stampImage: {},
       },
     })
 
-    expect(findMockUserByEmail('stamp.seller@example.com')).toMatchObject({
+    await completeShopOwnerSignup(
+      {
+        fullName: 'Stamp Seller',
+        shopDetails: {
+          shopName: 'Stamp Shop',
+          ownerName: 'Stamp Seller',
+          address: 'Demo address',
+          phone: '1234567890',
+          stampImage: {},
+        },
+      },
+      'clerk-session-token',
+    )
+
+    const requestBody = JSON.parse(globalThis.fetch.mock.calls[0][1].body)
+    expect(requestBody).toMatchObject({
+      role: 'seller',
+      fullName: 'Stamp Seller',
+      shopName: 'Stamp Shop',
+      ownerName: 'Stamp Seller',
+      address: 'Demo address',
+      phone: '1234567890',
       stampImageDataUrl: 'data:image/png;base64,dGVzdA==',
     })
-    globalThis.localStorage = undefined
-    globalThis.FileReader = undefined
-  })
-
-  it('updates an existing shop profile with a newly uploaded stamp', async () => {
-    const storedValues = new Map()
-    globalThis.localStorage = {
-      getItem: (key) => storedValues.get(key) || null,
-      setItem: (key, value) => storedValues.set(key, value),
-      removeItem: (key) => storedValues.delete(key),
-    }
-    globalThis.FileReader = class {
-      readAsDataURL() {
-        this.result = 'data:image/png;base64,bmV3'
-        this.onload()
-      }
-    }
-
-    const { completeShopOwnerSignup, registerMockUser } =
-      await import('./api.js')
-    registerMockUser({
-      emailAddress: 'existing.seller@example.com',
-      fullName: 'Existing Seller',
-      role: 'seller',
-      status: 'pending',
-      shopName: 'Existing Shop',
-    })
-    await completeShopOwnerSignup({
-      emailAddress: 'existing.seller@example.com',
-      fullName: 'Existing Seller',
-      shopDetails: {
-        shopName: 'Existing Shop',
-        ownerName: 'Existing Seller',
-        address: 'Demo address',
-        phone: '1234567890',
-        stampImage: {},
-      },
-    })
-
-    expect(findMockUserByEmail('existing.seller@example.com')).toMatchObject({
-      shopName: 'Existing Shop',
-      stampImageDataUrl: 'data:image/png;base64,bmV3',
-    })
-    globalThis.localStorage = undefined
-    globalThis.FileReader = undefined
-  })
-
-  it('uses a saved stamp when the registered mock profile is missing it', () => {
-    const storedValues = new Map()
-    storedValues.set(
-      'fadesafe_current_user',
-      JSON.stringify({
-        emailAddress: 'saved.stamp@example.com',
-        fullName: 'Saved Stamp Owner',
-        role: 'seller',
-        status: 'active',
-        shopName: 'Saved Stamp Shop',
-        stampImageDataUrl: 'data:image/png;base64,c2F2ZWQ=',
-      }),
+    expect(globalThis.fetch.mock.calls[0][1].headers.Authorization).toBe(
+      'Bearer clerk-session-token',
     )
-    globalThis.localStorage = {
-      getItem: (key) => storedValues.get(key) || null,
-      setItem: (key, value) => storedValues.set(key, value),
-      removeItem: (key) => storedValues.delete(key),
-    }
+  })
 
-    expect(getCurrentUser()).toMatchObject({
-      shopName: 'Saved Stamp Shop',
-      stampImageDataUrl: 'data:image/png;base64,c2F2ZWQ=',
-    })
-    globalThis.localStorage = undefined
+  it('shows backend errors instead of reporting a successful registration', async () => {
+    setApiResponse(
+      { error: 'An account already exists for this email.' },
+      false,
+      409,
+    )
+
+    await expect(
+      registerUser({
+        fullName: demoUser.fullName,
+        role: 'customer',
+      }),
+    ).rejects.toThrow('An account already exists for this email.')
+  })
+
+  it('clears the current user on logout', async () => {
+    setApiResponse({ user: demoUser })
+    await registerUser({ fullName: demoUser.fullName, role: 'customer' })
+
+    logoutMockUser()
+
+    expect(getCurrentUser()).toBeNull()
   })
 })

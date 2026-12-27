@@ -1,4 +1,5 @@
 import { LogOut, ShieldCheck } from 'lucide-react'
+import { useClerk } from '@clerk/react'
 import { useNavigate } from 'react-router-dom'
 import { getCurrentUser, logoutMockUser } from '../services/api.js'
 import { SellerHeader } from './SellerHeader.jsx'
@@ -10,9 +11,11 @@ export function DashboardLayout({
   showCustomerNavigation = false,
 }) {
   const navigate = useNavigate()
+  const { signOut } = useClerk()
   const currentUser = getCurrentUser()
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await signOut()
     logoutMockUser()
     navigate('/login', { replace: true })
   }

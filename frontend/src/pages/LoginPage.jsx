@@ -1,19 +1,24 @@
 import { useState } from 'react'
+import { useAuth, useSignIn } from '@clerk/react'
 import { LockKeyhole, LoaderCircle, Mail } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout.jsx'
 import { FormField } from '../components/FormField.jsx'
 import { LoginOtpVerification } from '../components/LoginOtpVerification.jsx'
-import {
-  loginMockUser,
-  sendLoginOtp,
-  verifyLoginOtp,
-} from '../services/api.js'
+import { loadCurrentUser } from '../services/api.js'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+const throwClerkError = (error, fallbackMessage) => {
+  if (error) {
+    throw new Error(error.longMessage || error.message || fallbackMessage)
+  }
+}
+
 export function LoginPage() {
   const navigate = useNavigate()
+  const { signIn } = useSignIn()
+  const { getToken } = useAuth()
   const [stage, setStage] = useState('email')
   const [emailAddress, setEmailAddress] = useState('')
   const [otp, setOtp] = useState('')
@@ -47,11 +52,19 @@ export function LoginPage() {
     }
     setIsSendingOtp(true)
     try {
-      await sendLoginOtp({ emailAddress: emailAddress.trim() })
+      const { error } = await signIn.create({
+        identifier: emailAddress.trim(),
+      })
+      throwClerkError(error, 'Could not start sign-in.')
+      const sendResult = await signIn.emailCode.sendCode()
+      throwClerkError(sendResult.error, 'Could not send the email code.')
       setStage('otp')
     } catch (error) {
       setApiError(error.message)
-      setShowSignupLink(error.code === 'ACCOUNT_NOT_FOUND')
+      setShowSignupLink(
+        error.code === 'PROFILE_NOT_FOUND' ||
+          /not found|does not exist/i.test(error.message),
+      )
     } finally {
       setIsSendingOtp(false)
     }
@@ -61,8 +74,14 @@ export function LoginPage() {
     setApiError('')
     setIsVerifying(true)
     try {
-      await verifyLoginOtp(otp)
-      const currentUser = loginMockUser(emailAddress)
+      const verifyResult = await signIn.emailCode.verifyCode({ code: otp })
+      throwClerkError(verifyResult.error, 'The code could not be verified.')
+      if (signIn.status !== 'complete') {
+        throw new Error('Sign-in could not be completed. Request a new code.')
+      }
+      const finalizeResult = await signIn.finalize()
+      throwClerkError(finalizeResult?.error, 'Sign-in could not be completed.')
+      const currentUser = await loadCurrentUser(await getToken())
       navigate(
         currentUser.role === 'seller'
           ? '/seller/dashboard'
@@ -80,8 +99,9 @@ export function LoginPage() {
     setOtpNotice('')
     setIsResending(true)
     try {
-      await sendLoginOtp({ emailAddress: emailAddress.trim() })
-      setOtpNotice('A fresh demo OTP is ready.')
+      const sendResult = await signIn.emailCode.sendCode()
+      throwClerkError(sendResult.error, 'Could not resend the email code.')
+      setOtpNotice('A fresh code has been sent to your email.')
     } catch (error) {
       setApiError(error.message)
     } finally {

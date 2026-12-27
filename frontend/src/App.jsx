@@ -16,6 +16,7 @@ import {
   SellerDashboard,
 } from './pages/DashboardPages.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
+import { PublicReceiptPage } from './pages/PublicReceiptPage.jsx'
 import { ReceiptQrPage } from './pages/ReceiptQrPage.jsx'
 import { SellerComplaintPage } from './pages/SellerComplaintPage.jsx'
 import { SellerComplaintsPage } from './pages/SellerComplaintsPage.jsx'
@@ -30,7 +31,14 @@ function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+<<<<<<< HEAD
         <Route path="/r/:token" element={<PublicReceiptPage />} />
+=======
+        <Route
+          path="/receipt/:receiptId"
+          element={<PublicReceiptPage />}
+        />
+>>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
         <Route element={<RoleGuard requiredRole="customer" />}>
           <Route
             path="/customer/dashboard"
@@ -68,7 +76,7 @@ function App() {
             element={<SellerReceiptPage />}
           />
           <Route
-            path="/seller/receipts/qr"
+            path="/seller/receipts/qr/:receiptId"
             element={<ReceiptQrPage />}
           />
           <Route
