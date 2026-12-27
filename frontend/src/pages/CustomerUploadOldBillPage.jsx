@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   FileText,
@@ -6,6 +6,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
+import { extractBillDetails } from '../services/billOcr.js'
 import {
   getCurrentUser,
   saveMockOldBill,
@@ -25,7 +26,11 @@ export function CustomerUploadOldBillPage() {
   const [hasConsent, setHasConsent] = useState(false)
   const [formErrors, setFormErrors] = useState({})
   const [isSaving, setIsSaving] = useState(false)
+  const [isReadingBill, setIsReadingBill] = useState(false)
+  const [ocrProgress, setOcrProgress] = useState(0)
+  const [ocrError, setOcrError] = useState('')
   const [saved, setSaved] = useState(false)
+  const ocrRequestId = useRef(0)
 
   const billPreviewUrl = useMemo(
     () =>
@@ -34,6 +39,7 @@ export function CustomerUploadOldBillPage() {
         : '',
     [billImage],
   )
+  const hasRecognizedDetails = Object.values(billDetails).some(Boolean)
 
   const updateBillDetail = (field, value) => {
     setBillDetails((currentDetails) => ({
@@ -47,14 +53,58 @@ export function CustomerUploadOldBillPage() {
     setSaved(false)
   }
 
-  const handleBillImageChange = (event) => {
+  const handleBillImageChange = async (event) => {
     const selectedImage = event.target.files?.[0] || null
+    const requestId = ocrRequestId.current + 1
+    ocrRequestId.current = requestId
     setBillImage(selectedImage)
+    setBillDetails({
+      shopName: '',
+      productName: '',
+      purchaseDate: '',
+      serialNumber: '',
+      price: '',
+      warrantyDuration: '',
+    })
+    setOcrError('')
+    setOcrProgress(0)
     setFormErrors((currentErrors) => ({
       ...currentErrors,
       billImage: '',
     }))
     setSaved(false)
+    if (!selectedImage) {
+      setIsReadingBill(false)
+      return
+    }
+
+    setIsReadingBill(true)
+    try {
+      const detectedDetails = await extractBillDetails(
+        selectedImage,
+        (progress) => {
+          if (ocrRequestId.current === requestId) {
+            setOcrProgress(progress)
+          }
+        },
+      )
+      if (ocrRequestId.current === requestId) {
+        setBillDetails((currentDetails) => ({
+          ...currentDetails,
+          ...detectedDetails,
+        }))
+      }
+    } catch (error) {
+      if (ocrRequestId.current === requestId) {
+        setOcrError(
+          `Could not read this bill image: ${error.message}. You can enter the details manually.`,
+        )
+      }
+    } finally {
+      if (ocrRequestId.current === requestId) {
+        setIsReadingBill(false)
+      }
+    }
   }
 
   const validateBill = () => {
@@ -70,9 +120,6 @@ export function CustomerUploadOldBillPage() {
     }
     if (!billDetails.purchaseDate) {
       nextErrors.purchaseDate = 'Enter the purchase date.'
-    }
-    if (!billDetails.serialNumber.trim()) {
-      nextErrors.serialNumber = 'Enter the serial number.'
     }
     if (!billDetails.price) {
       nextErrors.price = 'Enter the bill amount.'
@@ -154,7 +201,7 @@ export function CustomerUploadOldBillPage() {
                     Choose a bill photo
                   </p>
                   <p className="mt-2 text-xs text-[#68786F]">
-                    PNG or JPG
+                    JPG, PNG, WebP, or another supported image
                   </p>
                 </div>
               </label>
@@ -164,7 +211,7 @@ export function CustomerUploadOldBillPage() {
               id="old-bill-image"
               name="old-bill-image"
               type="file"
-              accept="image/png,image/jpeg"
+              accept="image/*"
               onChange={handleBillImageChange}
               className="sr-only"
             />
@@ -183,24 +230,32 @@ export function CustomerUploadOldBillPage() {
                 {formErrors.billImage}
               </p>
             ) : null}
+            {isReadingBill ? (
+              <p role="status" className="mt-3 text-sm text-[#68786F]">
+                Reading bill details in your browser... {ocrProgress}%
+              </p>
+            ) : billImage && !ocrError && hasRecognizedDetails ? (
+              <p role="status" className="mt-3 text-sm text-[#16866A]">
+                We filled in the details we could recognize. Please check and
+                complete them before saving.
+              </p>
+            ) : billImage && !ocrError ? (
+              <p role="status" className="mt-3 text-sm text-[#68786F]">
+                We couldn't confidently recognize any details. Enter them
+                manually or try a clearer photo.
+              </p>
+            ) : null}
+            {ocrError ? (
+              <p role="alert" className="mt-3 text-sm text-[#A33E38]">
+                {ocrError}
+              </p>
+            ) : null}
           </section>
 
           <section className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.08)] sm:p-8">
             <h2 className="text-lg font-bold text-[#103D32]">
               2. Check the details
             </h2>
-
-            {Object.keys(formErrors).some(
-              (field) => field !== 'consent',
-            ) ? (
-              <div
-                role="alert"
-                className="mt-5 rounded-xl border border-[#F1C8C4] bg-[#FFF8F7] px-4 py-3 text-sm text-[#A33E38]"
-              >
-                Please fill in the highlighted details. We do not guess
-                missing information.
-              </div>
-            ) : null}
 
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
               <BillField
@@ -235,13 +290,13 @@ export function CustomerUploadOldBillPage() {
               />
               <BillField
                 id="bill-serial-number"
-                label="Serial number"
+                label="Bill / serial number"
                 value={billDetails.serialNumber}
                 onChange={(value) =>
                   updateBillDetail('serialNumber', value)
                 }
                 error={formErrors.serialNumber}
-                placeholder="Serial number"
+                placeholder="Bill or serial number"
               />
               <BillField
                 id="bill-price"
@@ -305,7 +360,7 @@ export function CustomerUploadOldBillPage() {
 
             <button
               type="submit"
-              disabled={isSaving}
+              disabled={isSaving || isReadingBill}
               className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#103D32] px-5 text-sm font-bold text-white transition hover:bg-[#0C3128] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSaving ? (

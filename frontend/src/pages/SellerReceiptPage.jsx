@@ -102,33 +102,6 @@ export function SellerReceiptPage() {
       return
     }
     setIsSaving(true)
-<<<<<<< HEAD
-    setReceiptSaved(false)
-    await new Promise((resolve) =>
-      globalThis.setTimeout(resolve, 750),
-    )
-    setIsSaving(false)
-    setReceiptSaved(true)
-    const receiptId = `FS-${Date.now().toString().slice(-6)}`
-    const savedReceipt = saveMockReceipt({
-      ...receiptDetails,
-      receiptId,
-      shopName:
-        currentUser?.shopName ||
-        currentUser?.fullName ||
-        'Seller workspace',
-      shopAddress: currentUser?.shopAddress || '',
-      stampImageDataUrl: currentUser?.stampImageDataUrl || '',
-    })
-    navigate('/seller/receipts/qr', {
-      replace: true,
-      state: {
-        receiptDetails: {
-          ...savedReceipt,
-        },
-      },
-    })
-=======
     setSaveError('')
     try {
       const { receipt } = await createReceipt({
@@ -142,7 +115,6 @@ export function SellerReceiptPage() {
     } finally {
       setIsSaving(false)
     }
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
   }
 
   return (

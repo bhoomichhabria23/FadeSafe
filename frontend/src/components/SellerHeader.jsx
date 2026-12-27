@@ -1,22 +1,14 @@
 import { LogOut, ShieldCheck } from 'lucide-react'
-<<<<<<< HEAD
+import { useClerk } from '@clerk/react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { getCurrentUser, logoutMockUser } from '../services/api.js'
-=======
-import { useClerk } from '@clerk/react'
-import { Link, useNavigate } from 'react-router-dom'
-import { logoutMockUser } from '../services/api.js'
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 import { SellerNavigation } from './SellerNavigation.jsx'
 
 export function SellerHeader() {
   const navigate = useNavigate()
-<<<<<<< HEAD
+  const { signOut } = useClerk()
   const currentUser = getCurrentUser()
-  const sellerName =
-    currentUser?.shopName ||
-    currentUser?.fullName ||
-    ''
+  const sellerName = currentUser?.shopName || currentUser?.fullName || ''
   const sellerInitials = sellerName
     .split(' ')
     .filter(Boolean)
@@ -24,9 +16,6 @@ export function SellerHeader() {
     .map((namePart) => namePart[0])
     .join('')
     .toUpperCase()
-=======
-  const { signOut } = useClerk()
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 
   const handleLogout = async () => {
     await signOut()

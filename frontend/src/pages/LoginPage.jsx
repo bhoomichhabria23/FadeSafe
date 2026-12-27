@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth, useSignIn } from '@clerk/react'
 import { LockKeyhole, LoaderCircle, Mail } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -18,7 +18,7 @@ const throwClerkError = (error, fallbackMessage) => {
 export function LoginPage() {
   const navigate = useNavigate()
   const { signIn } = useSignIn()
-  const { getToken } = useAuth()
+  const { getToken, isLoaded, isSignedIn } = useAuth()
   const [stage, setStage] = useState('email')
   const [emailAddress, setEmailAddress] = useState('')
   const [otp, setOtp] = useState('')
@@ -29,6 +29,38 @@ export function LoginPage() {
   const [isSendingOtp, setIsSendingOtp] = useState(false)
   const [isVerifying, setIsVerifying] = useState(false)
   const [isResending, setIsResending] = useState(false)
+
+  useEffect(() => {
+    if (!isLoaded) {
+      return
+    }
+    if (!isSignedIn) {
+      return
+    }
+
+    let isCurrent = true
+    getToken()
+      .then((token) => loadCurrentUser(token))
+      .then((currentUser) => {
+        if (isCurrent) {
+          navigate(
+            currentUser.role === 'seller'
+              ? '/seller/dashboard'
+              : '/customer/dashboard',
+            { replace: true },
+          )
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setApiError(error.message)
+        }
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [getToken, isLoaded, isSignedIn, navigate])
 
   const validateEmailAddress = () => {
     if (!emailAddress.trim()) {
@@ -148,7 +180,11 @@ export function LoginPage() {
           Use your email to access your receipts, warranties and complaints.
         </p>
 
-        {stage === 'email' ? (
+        {isLoaded && isSignedIn && !apiError ? (
+          <p role="status" className="mt-7 text-sm text-[#68786F]">
+            You’re already signed in. Opening your dashboard...
+          </p>
+        ) : stage === 'email' ? (
           <form onSubmit={handleSendOtp} noValidate>
             <div className="mt-7">
               <FormField
@@ -212,12 +248,12 @@ export function LoginPage() {
         ) : null}
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-x-2 text-center text-base text-[#68786F]">
-          <span>New shop owner?</span>
+          <span>New to FadeSafe?</span>
           <Link
             to="/signup"
             className="font-semibold text-[#16866A] transition hover:text-[#103D32]"
           >
-            Register your shop
+            Create an account
           </Link>
         </div>
         </div>

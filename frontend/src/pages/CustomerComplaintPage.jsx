@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
   ChevronDown,
@@ -13,27 +13,106 @@ import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import {
   getMockReceiptById,
   getCurrentUser,
+  generateComplaintDraft,
+  getReceipt,
   saveMockComplaint,
 } from '../services/api.js'
 
 export function CustomerComplaintPage() {
   const { receiptId } = useParams()
   const currentUser = getCurrentUser()
-  const receipt = receiptId
-    ? getMockReceiptById(receiptId)
-    : null
-  const [issueType, setIssueType] = useState(
-    receipt ? 'Product not working' : '',
+  const cachedReceipt = useMemo(
+    () => (receiptId ? getMockReceiptById(receiptId) || null : null),
+    [receiptId],
   )
-  const [description, setDescription] = useState(
-    receipt
-      ? `The ${receipt.productName} stopped working after normal use. Please check whether it is covered under warranty.`
-      : '',
-  )
+  const [loadedReceipt, setLoadedReceipt] = useState(null)
+  const [receiptRequest, setReceiptRequest] = useState({
+    receiptId: null,
+    isLoading: true,
+    error: '',
+  })
+  const receipt =
+    loadedReceipt?.receiptId === receiptId
+      ? loadedReceipt.receipt
+      : cachedReceipt
+  const isLoadingReceipt =
+    Boolean(receiptId) &&
+    (receiptRequest.receiptId !== receiptId || receiptRequest.isLoading)
+  const receiptLoadError =
+    receiptRequest.receiptId === receiptId ? receiptRequest.error : ''
+  const [issueTypeSelection, setIssueTypeSelection] = useState({
+    receiptId,
+    value: cachedReceipt ? 'Product not working' : '',
+  })
+  const issueType =
+    issueTypeSelection.receiptId === receiptId
+      ? issueTypeSelection.value
+      : receipt
+        ? 'Product not working'
+        : ''
+  const setIssueType = (nextValue) => {
+    setIssueTypeSelection((selection) => {
+      const currentValue =
+        selection.receiptId === receiptId
+          ? selection.value
+          : receipt
+            ? 'Product not working'
+            : ''
+      return {
+        receiptId,
+        value:
+          typeof nextValue === 'function'
+            ? nextValue(currentValue)
+            : nextValue,
+      }
+    })
+  }
+  const [description, setDescription] = useState('')
   const [photos, setPhotos] = useState([])
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isGeneratingDraft, setIsGeneratingDraft] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+
+  useEffect(() => {
+    let isCurrent = true
+    if (!receiptId) {
+      return () => {
+        isCurrent = false
+      }
+    }
+
+    getReceipt(receiptId)
+      .then(({ receipt: loadedReceipt }) => {
+        if (isCurrent) {
+          setLoadedReceipt({ receiptId, receipt: loadedReceipt })
+          setIssueTypeSelection((selection) => ({
+            receiptId,
+            value:
+              selection.receiptId === receiptId && selection.value
+                ? selection.value
+                : 'Product not working',
+          }))
+          setReceiptRequest({
+            receiptId,
+            isLoading: false,
+            error: '',
+          })
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setReceiptRequest({
+            receiptId,
+            isLoading: false,
+            error: cachedReceipt ? '' : error.message,
+          })
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [receiptId, cachedReceipt])
 
   const photoPreviewUrls = useMemo(
     () =>
@@ -51,9 +130,42 @@ export function CustomerComplaintPage() {
     setPhotos(selectedPhotos)
   }
 
+  const handleGenerateDraft = async () => {
+    if (!receipt) {
+      setFormError('Select a saved receipt before generating a draft.')
+      return
+    }
+    if (!issueType) {
+      setFormError('Choose an issue type before generating a draft.')
+      return
+    }
+    if (
+      description.trim() &&
+      !globalThis.confirm(
+        'Replace your current description with an AI-generated draft?',
+      )
+    ) {
+      return
+    }
+
+    setFormError('')
+    setIsGeneratingDraft(true)
+    try {
+      const { draft } = await generateComplaintDraft({
+        productName: receipt.productName,
+        issueType,
+      })
+      setDescription(draft)
+    } catch (error) {
+      setFormError(error.message)
+    } finally {
+      setIsGeneratingDraft(false)
+    }
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!receiptId) {
+    if (!receiptId || !receipt) {
       setFormError(
         'Select a receipt before submitting a warranty complaint.',
       )
@@ -131,7 +243,10 @@ export function CustomerComplaintPage() {
               </div>
             ) : (
               <div className="rounded-xl border border-[#F1C8C4] bg-[#FFF8F7] px-4 py-3 text-sm text-[#A33E38]">
-                Select a saved receipt before submitting a complaint.
+                {isLoadingReceipt
+                  ? 'Loading the selected receipt...'
+                  : receiptLoadError ||
+                    'Select a saved receipt before submitting a complaint.'}
               </div>
             )}
 
@@ -176,20 +291,22 @@ export function CustomerComplaintPage() {
                 </label>
                 <button
                   type="button"
-                  onClick={() =>
-                    setDescription(
-                      receipt
-                        ? `The ${receipt.productName} stopped working after normal use. Please check whether it can be repaired or replaced under warranty.`
-                        : 'Please review the issue with my warranty product.',
-                    )
-                  }
-                  className="flex items-center gap-2 rounded-xl border border-[#BFD1C8] bg-[#F7FAF7] px-3 py-2 text-xs font-bold text-[#16866A] shadow-[0_4px_12px_rgba(16,61,50,0.05)] transition hover:border-[#16866A] hover:bg-[#DDF3E9]"
+                  onClick={handleGenerateDraft}
+                  disabled={isGeneratingDraft}
+                  className="flex items-center gap-2 rounded-xl border border-[#BFD1C8] bg-[#F7FAF7] px-3 py-2 text-xs font-bold text-[#16866A] shadow-[0_4px_12px_rgba(16,61,50,0.05)] transition hover:border-[#16866A] hover:bg-[#DDF3E9] disabled:cursor-wait disabled:opacity-60"
                 >
-                  <Sparkles
-                    className="h-4 w-4 text-[#16866A]"
-                    aria-hidden="true"
-                  />
-                  Draft with AI
+                  {isGeneratingDraft ? (
+                    <LoaderCircle
+                      className="h-4 w-4 animate-spin text-[#16866A]"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Sparkles
+                      className="h-4 w-4 text-[#16866A]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {isGeneratingDraft ? 'Drafting...' : 'Draft with AI'}
                 </button>
               </div>
               <textarea
@@ -203,9 +320,6 @@ export function CustomerComplaintPage() {
                 placeholder="Describe what happened..."
                 className="w-full resize-none rounded-xl border border-[#D8E1DC] bg-white px-4 py-4 text-sm leading-7 text-[#26352F] shadow-[inset_0_1px_2px_rgba(16,61,50,0.03)] transition placeholder:text-[#97A39D] focus:border-[#16866A] focus:ring-4 focus:ring-[#DDF3E9]"
               />
-              <p className="mt-2 text-xs text-[#68786F]">
-                You can edit the draft before sending.
-              </p>
             </div>
 
             <div className="mt-6">
@@ -272,14 +386,13 @@ export function CustomerComplaintPage() {
                   className="h-5 w-5 shrink-0 text-[#16866A]"
                   aria-hidden="true"
                 />
-                Complaint submitted. The shop can reply in the complaint
-                chat.
+                Complaint submitted.
               </div>
             ) : null}
 
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isGeneratingDraft}
               className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#103D32_0%,#16866A_100%)] px-5 text-sm font-bold text-white shadow-[0_14px_28px_rgba(16,61,50,0.20)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_34px_rgba(16,61,50,0.24)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting ? (

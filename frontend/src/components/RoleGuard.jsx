@@ -13,7 +13,11 @@ export function RoleGuard({ requiredRole }) {
 
   useEffect(() => {
     let isCurrent = true
-    if (isLoaded && isSignedIn && !currentUser) {
+    if (
+      isLoaded &&
+      isSignedIn &&
+      (!currentUser || currentUser._needsProfileRefresh)
+    ) {
       loadCurrentUser(getToken())
         .then((user) => {
           if (isCurrent) {
@@ -33,7 +37,9 @@ export function RoleGuard({ requiredRole }) {
 
   if (
     !isLoaded ||
-    (isSignedIn && !currentUser && !profileLoadFailed)
+    (isSignedIn &&
+      (!currentUser || currentUser._needsProfileRefresh) &&
+      !profileLoadFailed)
   ) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F7FAF7] text-sm text-[#68786F]">

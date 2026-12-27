@@ -1,29 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-<<<<<<< HEAD
-  findMockUserByEmail,
-  getCustomerMockReceipts,
-  getCurrentUser,
-  getMockReceiptByToken,
-  getMockReceiptById,
-  getMockOldBills,
-  loginMockUser,
-  logoutMockUser,
-  sendLoginOtp,
-  saveMockReceipt,
-  saveMockOldBill,
-  verifyLoginOtp,
-  verifySignupOtp,
-=======
   completeShopOwnerSignup,
   createReceipt,
+  generateComplaintDraft,
+  getCustomerReceipts,
   getCurrentUser,
   getReceipt,
   loadCurrentUser,
   logoutMockUser,
   registerUser,
   setAuthTokenProvider,
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 } from './api.js'
 
 const demoUser = {
@@ -43,142 +29,6 @@ const setApiResponse = (payload, ok = true, status = 200) => {
 }
 
 describe('auth api', () => {
-<<<<<<< HEAD
-  it('sends a mock login otp', async () => {
-    await expect(
-      sendLoginOtp({ emailAddress: 'seller@example.com' }),
-    ).resolves.toMatchObject({ success: true })
-  })
-
-  it('accepts the demo login otp', async () => {
-    await expect(verifyLoginOtp('123456')).resolves.toMatchObject({
-      success: true,
-    })
-  })
-
-  it('rejects an incorrect signup otp', async () => {
-    await expect(verifySignupOtp('111111')).rejects.toThrow(
-      'Enter the demo OTP 123456.',
-    )
-  })
-
-  it('returns the saved role for a registered mock user', () => {
-    expect(findMockUserByEmail('seller@example.com')).toMatchObject({
-      role: 'seller',
-    })
-  })
-
-  it('does not include the seed customer account', () => {
-    expect(findMockUserByEmail('customer@example.com')).toBeUndefined()
-  })
-
-  it('saves and retrieves a customer receipt', () => {
-    const storedValues = new Map()
-    globalThis.localStorage = {
-      getItem: (key) => storedValues.get(key) || null,
-      setItem: (key, value) => storedValues.set(key, value),
-      removeItem: (key) => storedValues.delete(key),
-    }
-
-    saveMockReceipt({
-      receiptId: 'FS-123456',
-      customerEmail: 'customer@example.com',
-      customerName: 'Customer',
-      productName: 'Test product',
-      pricePaid: '100',
-      purchaseDate: '2026-12-27',
-      warrantyEndDate: '2027-12-27',
-      warrantyCoverage: 'Test warranty',
-      shopName: 'Test shop',
-    })
-
-    expect(
-      getCustomerMockReceipts('customer@example.com'),
-    ).toHaveLength(1)
-    expect(getMockReceiptById('FS-123456')).toMatchObject({
-      productName: 'Test product',
-    })
-    globalThis.localStorage = undefined
-  })
-
-  it('creates and resolves a public receipt token', () => {
-    const storedValues = new Map()
-    globalThis.localStorage = {
-      getItem: (key) => storedValues.get(key) || null,
-      setItem: (key, value) => storedValues.set(key, value),
-      removeItem: (key) => storedValues.delete(key),
-    }
-
-    const savedReceipt = saveMockReceipt({
-      receiptId: 'FS-TOKEN',
-      token: 'public-token-123',
-      customerEmail: 'customer@example.com',
-      customerName: 'Customer',
-      productName: 'Test product',
-      pricePaid: '100',
-      purchaseDate: '2026-12-27',
-      warrantyEndDate: '2027-12-27',
-      warrantyCoverage: 'Test warranty',
-      shopName: 'Test shop',
-    })
-
-    expect(savedReceipt.token).toBe('public-token-123')
-    expect(getMockReceiptByToken('public-token-123')).toMatchObject({
-      receiptId: 'FS-TOKEN',
-    })
-    expect(getMockReceiptByToken('invalid-token')).toBeUndefined()
-    expect(getMockReceiptByToken('FS-TOKEN')).toMatchObject({
-      receiptId: 'FS-TOKEN',
-    })
-    globalThis.localStorage = undefined
-  })
-
-  it('rejects login for an unregistered email', async () => {
-    await expect(
-      sendLoginOtp({ emailAddress: 'unknown@example.com' }),
-    ).rejects.toMatchObject({
-      code: 'ACCOUNT_NOT_FOUND',
-    })
-  })
-
-  it('saves and retrieves an old bill submission', async () => {
-      const storedValues = new Map()
-      globalThis.localStorage = {
-        getItem: (key) => storedValues.get(key) || null,
-        setItem: (key, value) => storedValues.set(key, value),
-        removeItem: (key) => storedValues.delete(key),
-      }
-      globalThis.FileReader = class {
-        readAsDataURL() {
-          this.result = 'data:image/png;base64,b2xk'
-          this.onload()
-        }
-      }
-
-      await saveMockOldBill({
-        customerEmail: 'customer@test.com',
-        customerName: 'Customer',
-        billImage: {},
-        shopName: 'Test shop',
-        productName: 'Test product',
-        purchaseDate: '2026-12-27',
-        serialNumber: 'TEST-123',
-        price: '2400',
-        warrantyDuration: '2 years',
-      })
-
-      expect(getMockOldBills()).toHaveLength(1)
-      expect(getMockOldBills()[0]).toMatchObject({
-        customerEmail: 'customer@test.com',
-        status: 'Pending review',
-      })
-      globalThis.localStorage = undefined
-      globalThis.FileReader = undefined
-  })
-
-  it('keeps the logged-in role in browser storage', () => {
-    const storedValues = new Map()
-=======
   let storedValues
   let originalFetch
   let originalFileReader
@@ -188,7 +38,6 @@ describe('auth api', () => {
     storedValues = new Map()
     originalFetch = globalThis.fetch
     originalFileReader = globalThis.FileReader
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
     globalThis.localStorage = {
       getItem: (key) => storedValues.get(key) || null,
       setItem: (key, value) => storedValues.set(key, value),
@@ -198,9 +47,11 @@ describe('auth api', () => {
 
   afterEach(() => {
     setAuthTokenProvider(undefined)
+    logoutMockUser()
     globalThis.fetch = originalFetch
     globalThis.FileReader = originalFileReader
     globalThis.localStorage = undefined
+    vi.restoreAllMocks()
   })
 
   it('loads the signed-in user profile with the Clerk access token', async () => {
@@ -218,6 +69,52 @@ describe('auth api', () => {
       }),
     )
     expect(getCurrentUser()).toEqual(demoUser)
+  })
+
+  it('marks the persisted user cache for refresh from the backend', () => {
+    storedValues.set('fadesafe_current_user', JSON.stringify(demoUser))
+
+    expect(getCurrentUser()).toMatchObject({
+      ...demoUser,
+      _needsProfileRefresh: true,
+    })
+  })
+
+  it('keeps a shop stamp out of localStorage while retaining it in memory', async () => {
+    const seller = {
+      ...demoUser,
+      role: 'seller',
+      shopName: 'Test shop',
+      stampImageDataUrl: `data:image/png;base64,${'a'.repeat(100_000)}`,
+    }
+    setApiResponse({ user: seller })
+
+    await expect(loadCurrentUser('clerk-session-token')).resolves.toEqual(seller)
+
+    const cachedUser = JSON.parse(
+      storedValues.get('fadesafe_current_user'),
+    )
+    expect(cachedUser).not.toHaveProperty('stampImageDataUrl')
+    expect(cachedUser._needsProfileRefresh).toBe(true)
+    expect(getCurrentUser()).toEqual(seller)
+  })
+
+  it('keeps the authenticated session working if the user cache hits quota', async () => {
+    const quotaError = Object.assign(
+      new Error('Storage quota exceeded.'),
+      { name: 'QuotaExceededError' },
+    )
+    globalThis.localStorage.setItem = (key) => {
+      if (key === 'fadesafe_current_user') {
+        throw quotaError
+      }
+    }
+    setApiResponse({ user: demoUser })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(loadCurrentUser('clerk-session-token')).resolves.toEqual(demoUser)
+    expect(getCurrentUser()).toEqual(demoUser)
+    expect(storedValues.has('fadesafe_current_user')).toBe(false)
   })
 
   it('creates a persistent receipt using the backend', async () => {
@@ -241,6 +138,34 @@ describe('auth api', () => {
     )
   })
 
+  it('requests a complaint draft with only the product and issue type', async () => {
+    const response = {
+      draft: 'My Mixer Grinder is not working as expected. Please advise.',
+    }
+    setApiResponse(response)
+    setAuthTokenProvider(async () => 'clerk-session-token')
+
+    await expect(
+      generateComplaintDraft({
+        productName: 'Mixer Grinder',
+        issueType: 'Product not working',
+      }),
+    ).resolves.toEqual(response)
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/complaints/draft',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer clerk-session-token',
+        }),
+        body: JSON.stringify({
+          productName: 'Mixer Grinder',
+          issueType: 'Product not working',
+        }),
+      }),
+    )
+  })
+
   it('loads a saved receipt by its public ID', async () => {
     const receipt = { receiptId: 'FS-ABC123', productName: 'Washing machine' }
     setApiResponse({ receipt })
@@ -249,6 +174,25 @@ describe('auth api', () => {
     expect(globalThis.fetch).toHaveBeenCalledWith(
       '/api/receipts/FS-ABC123',
       expect.objectContaining({ method: 'GET' }),
+    )
+  })
+
+  it('loads the signed-in customer receipts from the backend', async () => {
+    const receipts = [
+      { receiptId: 'FS-ABC123', productName: 'Washing machine' },
+    ]
+    setApiResponse({ receipts })
+    setAuthTokenProvider(async () => 'clerk-session-token')
+
+    await expect(getCustomerReceipts()).resolves.toEqual(receipts)
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/receipts',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer clerk-session-token',
+        }),
+      }),
     )
   })
 
