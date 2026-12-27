@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
   MessageCircle,
@@ -7,11 +8,56 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
-import { getMockReceiptById } from '../services/api.js'
+import { getMockReceiptById, getReceipt } from '../services/api.js'
 
 export function CustomerReceiptDetailPage() {
   const { receiptId } = useParams()
-  const receiptDetails = getMockReceiptById(receiptId)
+  const cachedReceipt = useMemo(
+    () => getMockReceiptById(receiptId) || null,
+    [receiptId],
+  )
+  const [loadedReceipt, setLoadedReceipt] = useState(null)
+  const [receiptRequest, setReceiptRequest] = useState({
+    receiptId: null,
+    isLoading: true,
+    error: '',
+  })
+  const receiptDetails =
+    loadedReceipt?.receiptId === receiptId
+      ? loadedReceipt.receipt
+      : cachedReceipt
+  const isLoading =
+    Boolean(receiptId) &&
+    (receiptRequest.receiptId !== receiptId || receiptRequest.isLoading)
+  const loadError =
+    receiptRequest.receiptId === receiptId ? receiptRequest.error : ''
+
+  useEffect(() => {
+    let isCurrent = true
+    getReceipt(receiptId)
+      .then(({ receipt }) => {
+        if (isCurrent) {
+          setLoadedReceipt({ receiptId, receipt })
+          setReceiptRequest({
+            receiptId,
+            isLoading: false,
+            error: '',
+          })
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setReceiptRequest({
+            receiptId,
+            isLoading: false,
+            error: cachedReceipt ? '' : error.message,
+          })
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [receiptId, cachedReceipt])
 
   if (!receiptDetails) {
     return (
@@ -19,10 +65,10 @@ export function CustomerReceiptDetailPage() {
         <CustomerHeader />
         <main className="mx-auto max-w-xl px-5 py-20 text-center">
           <h1 className="text-3xl font-bold text-[#103D32]">
-            Receipt unavailable
+            {isLoading ? 'Loading receipt...' : 'Receipt unavailable'}
           </h1>
           <p className="mt-3 text-sm leading-6 text-[#68786F]">
-            This receipt could not be found.
+            {loadError || 'This receipt could not be found.'}
           </p>
           <Link
             to="/customer/receipts"
@@ -139,7 +185,7 @@ export function CustomerReceiptDetailPage() {
 
             <div className="mt-6 space-y-3">
               <Link
-                to="/customer/complaints"
+                to={`/customer/complaints/${encodeURIComponent(receiptDetails.receiptId)}`}
                 className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#103D32] px-5 text-sm font-bold text-white transition hover:bg-[#0C3128]"
               >
                 <MessageCircle className="h-5 w-5" aria-hidden="true" />

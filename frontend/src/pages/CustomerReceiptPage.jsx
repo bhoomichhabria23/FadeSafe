@@ -1,19 +1,56 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Search, Store } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import {
   getCurrentUser,
   getCustomerMockReceipts,
+  getCustomerReceipts,
 } from '../services/api.js'
 
 export function CustomerReceiptPage() {
   const navigate = useNavigate()
   const currentUser = getCurrentUser()
   const [searchQuery, setSearchQuery] = useState('')
-  const receipts = getCustomerMockReceipts(
-    currentUser?.emailAddress || '',
+  const cachedReceipts = useMemo(
+    () => getCustomerMockReceipts(currentUser?.emailAddress || ''),
+    [currentUser?.emailAddress],
   )
+  const [receipts, setReceipts] = useState(cachedReceipts)
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    let isCurrent = true
+    getCustomerReceipts()
+      .then((serverReceipts) => {
+        if (isCurrent) {
+          const serverReceiptIds = new Set(
+            serverReceipts.map((receipt) => receipt.receiptId),
+          )
+          setReceipts([
+            ...serverReceipts,
+            ...cachedReceipts.filter(
+              (receipt) => !serverReceiptIds.has(receipt.receiptId),
+            ),
+          ])
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setLoadError(error.message)
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsLoading(false)
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [cachedReceipts])
+
   const filteredReceipts = useMemo(
     () =>
       receipts.filter((receipt) =>
@@ -61,8 +98,21 @@ export function CustomerReceiptPage() {
             />
           </div>
 
+          {loadError ? (
+            <p role="alert" className="mt-3 text-sm text-[#A33E38]">
+              Could not refresh receipts: {loadError}
+            </p>
+          ) : null}
+
           <div className="mt-6">
-            {filteredReceipts.length > 0 ? (
+            {isLoading && receipts.length === 0 ? (
+              <div
+                role="status"
+                className="flex min-h-[300px] items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center text-sm text-[#68786F]"
+              >
+                Loading your receipts...
+              </div>
+            ) : filteredReceipts.length > 0 ? (
               <div className="divide-y divide-[#EDF1EE] rounded-xl border border-[#D8E1DC]">
                 {filteredReceipts.map((receipt) => (
                   <button

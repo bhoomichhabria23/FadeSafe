@@ -64,14 +64,7 @@ export function ReceiptQrPage() {
     )
   }
 
-<<<<<<< HEAD
-  const receiptToken =
-    receiptDetails.token ||
-    receiptDetails.receiptId
-  const receiptLink = `${window.location.origin}/r/${receiptToken}`
-=======
   const receiptLink = `${globalThis.location.origin}/receipt/${receiptId}`
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 
   const handleCopyLink = async () => {
     try {

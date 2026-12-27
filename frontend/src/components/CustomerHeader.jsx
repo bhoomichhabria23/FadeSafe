@@ -1,12 +1,15 @@
 import { LogOut, ShieldCheck } from 'lucide-react'
+import { useClerk } from '@clerk/react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { getCurrentUser, logoutMockUser } from '../services/api.js'
 
 export function CustomerHeader() {
   const navigate = useNavigate()
+  const { signOut } = useClerk()
   const currentUser = getCurrentUser()
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await signOut()
     logoutMockUser()
     navigate('/login', { replace: true })
   }

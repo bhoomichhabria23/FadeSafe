@@ -1,16 +1,45 @@
 const currentUserStorageKey = 'fadesafe_current_user'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 let authTokenProvider
+let currentUserInMemory = null
 
 const getBrowserStorage = () =>
   typeof globalThis.localStorage === 'undefined'
     ? null
     : globalThis.localStorage
 
+const isStorageQuotaError = (error) =>
+  error?.name === 'QuotaExceededError' ||
+  error?.code === 22 ||
+  error?.code === 1014
+
 const saveCurrentUser = (user) => {
+  currentUserInMemory = user
   const browserStorage = getBrowserStorage()
-  if (browserStorage) {
-    browserStorage.setItem(currentUserStorageKey, JSON.stringify(user))
+  if (!browserStorage) {
+    return
+  }
+
+  const cachedUser = { ...user }
+  const hasStampImage = Boolean(cachedUser.stampImageDataUrl)
+  delete cachedUser.stampImageDataUrl
+  if (hasStampImage) {
+    cachedUser._needsProfileRefresh = true
+  }
+
+  try {
+    browserStorage.setItem(
+      currentUserStorageKey,
+      JSON.stringify(cachedUser),
+    )
+  } catch (error) {
+    if (!isStorageQuotaError(error)) {
+      throw error
+    }
+    browserStorage.removeItem(currentUserStorageKey)
+    console.warn(
+      'Browser storage is full; the current profile will remain available for this session and reload from the server next time.',
+    )
   }
 }
 
@@ -48,17 +77,10 @@ const readImageAsDataUrl = (imageFile) =>
     fileReader.readAsDataURL(imageFile)
   })
 
-<<<<<<< HEAD
 const registeredUsersStorageKey = 'fadesafe_registered_users'
-const currentUserStorageKey = 'fadesafe_current_user'
 const receiptsStorageKey = 'fadesafe_receipts'
 const oldBillsStorageKey = 'fadesafe_old_bills'
 const complaintsStorageKey = 'fadesafe_complaints'
-
-const getBrowserStorage = () =>
-  typeof globalThis.localStorage === 'undefined'
-    ? null
-    : globalThis.localStorage
 
 const loadRegisteredUsers = () => {
   const browserStorage = getBrowserStorage()
@@ -363,54 +385,14 @@ export function loginMockUser(emailAddress) {
   if (!matchingUser) {
     throw new Error('No account found for this email.')
   }
-  const browserStorage = getBrowserStorage()
-  if (browserStorage) {
-    browserStorage.setItem(
-      currentUserStorageKey,
-      JSON.stringify(matchingUser),
-    )
-  }
+  saveCurrentUser(matchingUser)
   return matchingUser
 }
 
-export function getCurrentUser() {
-  const browserStorage = getBrowserStorage()
-  if (!browserStorage) {
-    return null
-  }
-  const savedUser = browserStorage.getItem(currentUserStorageKey)
-  if (!savedUser) {
-    return null
-  }
-  const savedCurrentUser = JSON.parse(savedUser)
-  const matchingUser = findMockUserByEmail(savedCurrentUser.emailAddress)
-  return matchingUser
-    ? { ...matchingUser, ...savedCurrentUser }
-    : savedCurrentUser
-}
-
-export function logoutMockUser() {
-  const browserStorage = getBrowserStorage()
-  if (browserStorage) {
-    browserStorage.removeItem(currentUserStorageKey)
-  }
-}
-
-export async function verifySignupOtp(otp) {
-  await waitForMockResponse(650)
-  if (otp !== '123456') {
-    throw new Error('Enter the demo OTP 123456.')
-  }
-  return {
-    success: true,
-    message: 'Signup verified.',
-  }
-=======
 export async function registerUser(userDetails, authToken) {
   const { user } = await requestApi('/users', userDetails, 'POST', authToken)
   saveCurrentUser(user)
   return user
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
 }
 
 export async function completeShopOwnerSignup({
@@ -432,19 +414,19 @@ export async function completeShopOwnerSignup({
     fullName,
     role: 'seller',
     shopName: shopDetails.shopName,
-<<<<<<< HEAD
-    shopAddress: shopDetails.address,
-=======
     ownerName: shopDetails.ownerName,
     address: shopDetails.address,
     phone: shopDetails.phone,
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
     stampImageDataUrl,
   }, authToken)
 }
 
 export async function createReceipt(receiptDetails) {
   return requestApi('/receipts', receiptDetails)
+}
+
+export async function generateComplaintDraft({ productName, issueType }) {
+  return requestApi('/complaints/draft', { productName, issueType })
 }
 
 export async function getReceipt(receiptId) {
@@ -458,6 +440,11 @@ export async function getReceipt(receiptId) {
   )
 }
 
+export async function getCustomerReceipts() {
+  const { receipts } = await requestApi('/receipts', undefined, 'GET')
+  return receipts
+}
+
 export async function loadCurrentUser(authToken) {
   const { user } = await requestApi('/users/me', undefined, 'GET', authToken)
   saveCurrentUser(user)
@@ -465,6 +452,7 @@ export async function loadCurrentUser(authToken) {
 }
 
 export function logoutMockUser() {
+  currentUserInMemory = null
   const browserStorage = getBrowserStorage()
   if (browserStorage) {
     browserStorage.removeItem(currentUserStorageKey)
@@ -472,10 +460,18 @@ export function logoutMockUser() {
 }
 
 export function getCurrentUser() {
+  if (currentUserInMemory) {
+    return currentUserInMemory
+  }
   const browserStorage = getBrowserStorage()
   if (!browserStorage) {
     return null
   }
   const savedUser = browserStorage.getItem(currentUserStorageKey)
-  return savedUser ? JSON.parse(savedUser) : null
+  if (!savedUser) {
+    return null
+  }
+  currentUserInMemory = JSON.parse(savedUser)
+  currentUserInMemory._needsProfileRefresh = true
+  return currentUserInMemory
 }

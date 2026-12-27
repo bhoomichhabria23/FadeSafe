@@ -44,6 +44,7 @@ export function SignupPage() {
   const [fullName, setFullName] = useState('')
   const [emailAddress, setEmailAddress] = useState('')
   const [accountType, setAccountType] = useState('')
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [otp, setOtp] = useState('')
   const [formErrors, setFormErrors] = useState({})
   const [apiError, setApiError] = useState('')
@@ -73,6 +74,9 @@ export function SignupPage() {
     }
     if (!accountType) {
       nextErrors.accountType = 'Choose an account type.'
+    }
+    if (!acceptedTerms) {
+      nextErrors.acceptedTerms = 'Accept the terms to continue.'
     }
     setFormErrors(nextErrors)
     return Object.keys(nextErrors).length === 0
@@ -374,6 +378,29 @@ export function SignupPage() {
                   </p>
                 ) : null}
               </fieldset>
+
+              <div>
+                <label className="flex items-start gap-3 text-sm leading-5 text-[#46574F]">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(event) => {
+                      setAcceptedTerms(event.target.checked)
+                      setFormErrors((currentErrors) => ({
+                        ...currentErrors,
+                        acceptedTerms: '',
+                      }))
+                    }}
+                    className="mt-1 h-4 w-4 shrink-0 accent-[#16866A]"
+                  />
+                  <span>I agree to FadeSafe's terms and conditions.</span>
+                </label>
+                {formErrors.acceptedTerms ? (
+                  <p role="alert" className="mt-2 text-sm text-[#A33E38]">
+                    {formErrors.acceptedTerms}
+                  </p>
+                ) : null}
+              </div>
 
             </div>
 

@@ -8,7 +8,6 @@ import { RoleGuard } from './components/RoleGuard.jsx'
 import { CustomerReceiptPage } from './pages/CustomerReceiptPage.jsx'
 import { CustomerWarrantiesPage } from './pages/CustomerWarrantiesPage.jsx'
 import { CustomerReceiptDetailPage } from './pages/CustomerReceiptDetailPage.jsx'
-import { PublicReceiptPage } from './pages/PublicReceiptPage.jsx'
 import { CustomerComplaintPage } from './pages/CustomerComplaintPage.jsx'
 import { CustomerUploadOldBillPage } from './pages/CustomerUploadOldBillPage.jsx'
 import {
@@ -16,7 +15,6 @@ import {
   SellerDashboard,
 } from './pages/DashboardPages.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
-import { PublicReceiptPage } from './pages/PublicReceiptPage.jsx'
 import { ReceiptQrPage } from './pages/ReceiptQrPage.jsx'
 import { SellerComplaintPage } from './pages/SellerComplaintPage.jsx'
 import { SellerComplaintsPage } from './pages/SellerComplaintsPage.jsx'
@@ -24,6 +22,7 @@ import { SellerOldBillsPage } from './pages/SellerOldBillsPage.jsx'
 import { SellerOldBillReviewPage } from './pages/SellerOldBillReviewPage.jsx'
 import { SellerReceiptPage } from './pages/SellerReceiptPage.jsx'
 import { SignupPage } from './pages/SignupPage.jsx'
+import { PublicReceiptPage } from './pages/PublicReceiptPage.jsx'
 
 function App() {
   return (
@@ -31,14 +30,10 @@ function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
-<<<<<<< HEAD
-        <Route path="/r/:token" element={<PublicReceiptPage />} />
-=======
         <Route
           path="/receipt/:receiptId"
           element={<PublicReceiptPage />}
         />
->>>>>>> 995fd0f (Implemented backend setup, Clerk authentication, OTP verification, and receipt management)
         <Route element={<RoleGuard requiredRole="customer" />}>
           <Route
             path="/customer/dashboard"

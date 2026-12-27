@@ -4,10 +4,18 @@ import express from 'express'
 import mongoose from 'mongoose'
 import { randomBytes } from 'node:crypto'
 import { clerkClient, clerkMiddleware, getAuth } from '@clerk/express'
+import {
+  ComplaintDraftError,
+  generateComplaintDraft,
+  validateComplaintDraftInput,
+} from './complaintDraft.js'
+import { activatePendingSeller } from './sellerAccounts.js'
 
 const port = Number(process.env.PORT || 5000)
 const mongoUri = process.env.MONGODB_URI
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const autoActivateSellersForDevelopment =
+  process.env.NODE_ENV !== 'production'
 const app = express()
 
 const userSchema = new mongoose.Schema(
@@ -87,7 +95,7 @@ const serializeUser = (user) => {
   return { ...fields, id: _id.toString() }
 }
 
-const serializeReceipt = (receipt) => ({
+const serializeReceipt = (receipt, stampImageDataUrl) => ({
   receiptId: receipt.receiptId,
   shopName: receipt.shopName,
   customerName: receipt.customerName,
@@ -97,6 +105,7 @@ const serializeReceipt = (receipt) => ({
   warrantyPeriod: receipt.warrantyPeriod,
   warrantyEndDate: receipt.warrantyEndDate,
   warrantyCoverage: receipt.warrantyCoverage,
+  ...(stampImageDataUrl ? { stampImageDataUrl } : {}),
 })
 
 const invalidRequest = (response, message, status = 400, code) =>
@@ -118,6 +127,44 @@ app.get('/api/health', (_request, response) => {
     status: 'ok',
     database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
   })
+})
+
+app.post('/api/complaints/draft', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to generate a complaint draft.', 401)
+  }
+
+  const customer = await User.exists({
+    clerkUserId: userId,
+    role: 'customer',
+    status: 'active',
+  })
+  if (!customer) {
+    return invalidRequest(
+      response,
+      'An active customer account is required to generate a complaint draft.',
+      403,
+    )
+  }
+
+  const draftInput = validateComplaintDraftInput(request.body)
+  if (!draftInput) {
+    return invalidRequest(
+      response,
+      'Choose a valid issue type and provide a product name.',
+    )
+  }
+
+  try {
+    const draft = await generateComplaintDraft(draftInput)
+    return response.json({ draft })
+  } catch (error) {
+    if (error instanceof ComplaintDraftError) {
+      return invalidRequest(response, error.message, error.statusCode)
+    }
+    throw error
+  }
 })
 
 app.get('/api/users/me', async (request, response) => {
@@ -153,6 +200,7 @@ app.get('/api/users/me', async (request, response) => {
     )
   }
 
+  await activatePendingSeller(user, autoActivateSellersForDevelopment)
   return response.json({ user: serializeUser(user) })
 })
 
@@ -193,13 +241,27 @@ app.post('/api/receipts', async (request, response) => {
     return invalidRequest(response, 'Sign in to create a receipt.', 401)
   }
 
-  const seller = await User.findOne({
+  let seller = await User.findOne({
     clerkUserId: userId,
     role: 'seller',
-    status: 'active',
   })
   if (!seller) {
-    return invalidRequest(response, 'The seller account could not be verified.', 404)
+    return invalidRequest(
+      response,
+      'No seller profile is linked to this account.',
+      404,
+    )
+  }
+  seller = await activatePendingSeller(
+    seller,
+    autoActivateSellersForDevelopment,
+  )
+  if (seller.status !== 'active') {
+    return invalidRequest(
+      response,
+      'The seller account is awaiting verification.',
+      403,
+    )
   }
 
   const receipt = await Receipt.create({
@@ -219,6 +281,34 @@ app.post('/api/receipts', async (request, response) => {
   return response.status(201).json({ receipt: serializeReceipt(receipt) })
 })
 
+app.get('/api/receipts', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to view your receipts.', 401)
+  }
+
+  const customer = await User.findOne({
+    clerkUserId: userId,
+    role: 'customer',
+    status: 'active',
+  })
+  if (!customer) {
+    return invalidRequest(
+      response,
+      'An active customer account is required to view receipts.',
+      403,
+    )
+  }
+
+  const receipts = await Receipt.find({
+    customerEmail: customer.emailAddress,
+  }).sort({ createdAt: -1 })
+
+  return response.json({
+    receipts: receipts.map((receipt) => serializeReceipt(receipt)),
+  })
+})
+
 app.get('/api/receipts/:receiptId', async (request, response) => {
   const receipt = await Receipt.findOne({
     receiptId: request.params.receiptId,
@@ -227,7 +317,12 @@ app.get('/api/receipts/:receiptId', async (request, response) => {
     return invalidRequest(response, 'This receipt could not be found.', 404)
   }
 
-  return response.json({ receipt: serializeReceipt(receipt) })
+  const seller = await User.findById(receipt.sellerId).select(
+    'stampImageDataUrl',
+  )
+  return response.json({
+    receipt: serializeReceipt(receipt, seller?.stampImageDataUrl),
+  })
 })
 
 app.post('/api/users', async (request, response) => {
@@ -260,6 +355,10 @@ app.post('/api/users', async (request, response) => {
 
   let existingUser = await User.findOne({ clerkUserId: userId })
   if (existingUser) {
+    await activatePendingSeller(
+      existingUser,
+      autoActivateSellersForDevelopment,
+    )
     return response.json({ user: serializeUser(existingUser) })
   }
   existingUser = await User.findOne({ emailAddress })
@@ -273,6 +372,10 @@ app.post('/api/users', async (request, response) => {
     }
     existingUser.clerkUserId = userId
     await existingUser.save()
+    await activatePendingSeller(
+      existingUser,
+      autoActivateSellersForDevelopment,
+    )
     return response.json({ user: serializeUser(existingUser) })
   }
 
@@ -281,7 +384,10 @@ app.post('/api/users', async (request, response) => {
     emailAddress,
     fullName: fullName.trim(),
     role,
-    status: role === 'seller' ? 'pending' : 'active',
+    status:
+      role === 'seller' && !autoActivateSellersForDevelopment
+        ? 'pending'
+        : 'active',
   }
 
   if (role === 'seller') {

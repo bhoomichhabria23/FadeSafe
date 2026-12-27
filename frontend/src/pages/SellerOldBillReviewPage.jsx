@@ -133,7 +133,7 @@ export function SellerOldBillReviewPage() {
                 <DetailRow label="Customer ID" value={customerIdentifier} />
                 <DetailRow label="Shop name" value={oldBill?.shopName || 'Not available'} />
                 <DetailRow label="Product name" value={oldBill?.productName || 'Not available'} />
-                <DetailRow label="Serial number" value={oldBill?.serialNumber || 'Not available'} />
+                <DetailRow label="Bill / serial number" value={oldBill?.serialNumber || 'Not available'} />
                 <DetailRow label="Purchase date" value={oldBill?.purchaseDate || 'Not available'} />
                 <DetailRow label="Amount" value={oldBill?.price ? `₹${oldBill.price}` : 'Not available'} />
                 <DetailRow label="Warranty duration" value={oldBill?.warrantyDuration || 'Not available'} />
