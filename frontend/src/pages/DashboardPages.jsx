@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BarChart3,
   CalendarDays,
@@ -17,16 +17,30 @@ import { Link } from 'react-router-dom'
 import { DashboardLayout } from '../components/DashboardLayout.jsx'
 import {
   getCurrentUser,
+  getCustomerMockComplaints,
   getCustomerMockReceipts,
+  getCustomerReceipts,
 } from '../services/api.js'
 
 export function CustomerDashboard() {
   const currentUser = getCurrentUser()
+  const cachedReceipts = useMemo(
+    () => getCustomerMockReceipts(currentUser?.emailAddress || ''),
+    [currentUser?.emailAddress],
+  )
+  const recentComplaints = useMemo(
+    () =>
+      getCustomerMockComplaints(currentUser?.emailAddress || '')
+        .slice()
+        .reverse()
+        .slice(0, 3),
+    [currentUser?.emailAddress],
+  )
+  const [receipts, setReceipts] = useState(cachedReceipts)
+  const [isLoadingReceipts, setIsLoadingReceipts] = useState(true)
+  const [receiptsError, setReceiptsError] = useState('')
   const firstName =
     currentUser?.fullName?.trim().split(' ')[0] || 'Customer'
-  const receipts = getCustomerMockReceipts(
-    currentUser?.emailAddress || '',
-  )
   const warranties = receipts.map((receipt) => ({
     ...receipt,
     status: getWarrantyStatus(receipt.warrantyEndDate),
@@ -40,6 +54,39 @@ export function CustomerDashboard() {
   const expiredCount = warranties.filter(
     (warranty) => warranty.status === 'Expired',
   ).length
+
+  useEffect(() => {
+    let isCurrent = true
+    getCustomerReceipts()
+      .then((serverReceipts) => {
+        if (isCurrent) {
+          const serverReceiptIds = new Set(
+            serverReceipts.map((receipt) => receipt.receiptId),
+          )
+          setReceipts([
+            ...serverReceipts,
+            ...cachedReceipts.filter(
+              (receipt) => !serverReceiptIds.has(receipt.receiptId),
+            ),
+          ])
+          setReceiptsError('')
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setReceipts(cachedReceipts)
+          setReceiptsError(error.message)
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsLoadingReceipts(false)
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [cachedReceipts])
 
   return (
     <DashboardLayout showCustomerNavigation>
@@ -81,6 +128,11 @@ export function CustomerDashboard() {
           color="gray"
         />
       </section>
+      {receiptsError ? (
+        <p role="alert" className="mt-5 text-sm text-[#A33E38]">
+          Could not refresh your warranty overview: {receiptsError}
+        </p>
+      ) : null}
 
       <section className="mt-6 rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
         <div className="flex items-center justify-between gap-4">
@@ -100,7 +152,14 @@ export function CustomerDashboard() {
           </Link>
         </div>
 
-        {warranties.length > 0 ? (
+        {isLoadingReceipts && warranties.length === 0 ? (
+          <div
+            role="status"
+            className="mt-5 flex min-h-48 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center text-sm text-[#68786F]"
+          >
+            Loading your warranties...
+          </div>
+        ) : warranties.length > 0 ? (
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {warranties.slice(0, 3).map((warranty) => (
               <WarrantyCard
@@ -140,14 +199,38 @@ export function CustomerDashboard() {
             to="/customer/complaints"
             className="text-sm font-bold text-[#16866A] hover:text-[#103D32]"
           >
-            View all
+            Raise complaint
           </Link>
         </div>
-        <div className="mt-5 flex min-h-24 items-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 py-4">
-          <p className="text-sm font-semibold text-[#68786F]">
-            No complaints yet
-          </p>
-        </div>
+        {recentComplaints.length > 0 ? (
+          <div className="mt-5 divide-y divide-[#EDF1EE] rounded-xl border border-[#D8E1DC]">
+            {recentComplaints.map((complaint) => (
+              <article
+                key={complaint.complaintId}
+                className="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <p className="text-sm font-bold text-[#103D32]">
+                    {complaint.issueType}
+                  </p>
+                  <p className="mt-1 text-xs text-[#68786F]">
+                    {complaint.complaintId}
+                    {complaint.receiptId ? ` · ${complaint.receiptId}` : ''}
+                  </p>
+                </div>
+                <span className="w-fit rounded-full bg-[#FFF3D9] px-3 py-1.5 text-xs font-bold text-[#8A5A10]">
+                  {complaint.status}
+                </span>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-5 flex min-h-24 items-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 py-4">
+            <p className="text-sm font-semibold text-[#68786F]">
+              No complaints yet
+            </p>
+          </div>
+        )}
       </section>
     </DashboardLayout>
   )

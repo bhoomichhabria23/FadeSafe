@@ -8,33 +8,45 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import {
   getMockReceiptById,
   getCurrentUser,
+  getCustomerMockReceipts,
+  getCustomerReceipts,
   generateComplaintDraft,
   getReceipt,
   saveMockComplaint,
 } from '../services/api.js'
+import { resolveComplaintReceipt } from '../services/complaintPageUtils.js'
 
 export function CustomerComplaintPage() {
   const { receiptId } = useParams()
+  const navigate = useNavigate()
   const currentUser = getCurrentUser()
+  const cachedReceipts = useMemo(
+    () => getCustomerMockReceipts(currentUser?.emailAddress || ''),
+    [currentUser?.emailAddress],
+  )
   const cachedReceipt = useMemo(
     () => (receiptId ? getMockReceiptById(receiptId) || null : null),
     [receiptId],
   )
+  const [receipts, setReceipts] = useState(cachedReceipts)
+  const [isLoadingReceipts, setIsLoadingReceipts] = useState(true)
+  const [receiptsError, setReceiptsError] = useState('')
   const [loadedReceipt, setLoadedReceipt] = useState(null)
   const [receiptRequest, setReceiptRequest] = useState({
     receiptId: null,
     isLoading: true,
     error: '',
   })
-  const receipt =
-    loadedReceipt?.receiptId === receiptId
-      ? loadedReceipt.receipt
-      : cachedReceipt
+  const receipt = resolveComplaintReceipt(
+    loadedReceipt,
+    receiptId,
+    cachedReceipt,
+  )
   const isLoadingReceipt =
     Boolean(receiptId) &&
     (receiptRequest.receiptId !== receiptId || receiptRequest.isLoading)
@@ -73,6 +85,39 @@ export function CustomerComplaintPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isGeneratingDraft, setIsGeneratingDraft] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+
+  useEffect(() => {
+    let isCurrent = true
+    getCustomerReceipts()
+      .then((serverReceipts) => {
+        if (isCurrent) {
+          const serverReceiptIds = new Set(
+            serverReceipts.map((savedReceipt) => savedReceipt.receiptId),
+          )
+          setReceipts([
+            ...serverReceipts,
+            ...cachedReceipts.filter(
+              (savedReceipt) => !serverReceiptIds.has(savedReceipt.receiptId),
+            ),
+          ])
+          setReceiptsError('')
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setReceipts(cachedReceipts)
+          setReceiptsError(error.message)
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsLoadingReceipts(false)
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [cachedReceipts])
 
   useEffect(() => {
     let isCurrent = true
@@ -128,6 +173,15 @@ export function CustomerComplaintPage() {
       5,
     )
     setPhotos(selectedPhotos)
+  }
+
+  const handleReceiptChange = (event) => {
+    const selectedReceiptId = event.target.value
+    navigate(
+      selectedReceiptId
+        ? `/customer/complaints/${encodeURIComponent(selectedReceiptId)}`
+        : '/customer/complaints',
+    )
   }
 
   const handleGenerateDraft = async () => {
@@ -224,6 +278,40 @@ export function CustomerComplaintPage() {
           className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]"
         >
           <section className="overflow-hidden rounded-[1.75rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_20px_50px_rgba(16,61,50,0.10)] sm:p-8">
+            <div className="mb-6">
+              <label
+                htmlFor="complaint-receipt"
+                className="mb-2 block text-sm font-semibold text-[#26352F]"
+              >
+                Receipt
+              </label>
+              <select
+                id="complaint-receipt"
+                value={receiptId || ''}
+                onChange={handleReceiptChange}
+                className="h-12 w-full rounded-xl border border-[#D8E1DC] bg-white px-4 text-sm font-semibold text-[#26352F] shadow-[0_4px_14px_rgba(16,61,50,0.04)] transition focus:border-[#16866A] focus:ring-4 focus:ring-[#DDF3E9]"
+              >
+                <option value="">
+                  {isLoadingReceipts
+                    ? 'Loading your receipts...'
+                    : 'Choose a saved receipt'}
+                </option>
+                {receipts.map((savedReceipt) => (
+                  <option
+                    key={savedReceipt.receiptId}
+                    value={savedReceipt.receiptId}
+                  >
+                    {savedReceipt.receiptId} · {savedReceipt.productName}
+                  </option>
+                ))}
+              </select>
+              {receiptsError ? (
+                <p role="alert" className="mt-2 text-sm text-[#A33E38]">
+                  Could not refresh receipts: {receiptsError}
+                </p>
+              ) : null}
+            </div>
+
             {receipt ? (
               <div className="flex items-start gap-4 rounded-2xl border border-[#D8E1DC] bg-[#F7FAF7] p-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#103D32] text-[#DDF3E9] shadow-[0_8px_20px_rgba(16,61,50,0.16)]">

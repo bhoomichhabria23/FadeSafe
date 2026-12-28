@@ -4,11 +4,13 @@ import {
   createReceipt,
   generateComplaintDraft,
   getCustomerReceipts,
+  getCustomerMockComplaints,
   getCurrentUser,
   getReceipt,
   loadCurrentUser,
   logoutMockUser,
   registerUser,
+  saveMockComplaint,
   setAuthTokenProvider,
 } from './api.js'
 
@@ -196,6 +198,29 @@ describe('auth api', () => {
     )
   })
 
+  it('shows only this customer’s saved complaints', () => {
+    saveMockComplaint({
+      complaintId: 'C-1001',
+      customerEmail: 'customer@example.com',
+      issueType: 'Damaged product',
+      receiptId: 'FS-ABC123',
+    })
+    saveMockComplaint({
+      complaintId: 'C-1002',
+      customerEmail: 'other@example.com',
+      issueType: 'Missing parts',
+      receiptId: 'FS-DEF456',
+    })
+
+    expect(getCustomerMockComplaints('CUSTOMER@example.com')).toMatchObject([
+      {
+        complaintId: 'C-1001',
+        customerEmail: 'customer@example.com',
+        issueType: 'Damaged product',
+      },
+    ])
+  })
+
   it('creates a profile from the backend after Clerk verification', async () => {
     setApiResponse({ user: demoUser })
 
@@ -279,6 +304,22 @@ describe('auth api', () => {
         role: 'customer',
       }),
     ).rejects.toThrow('An account already exists for this email.')
+  })
+
+  it('preserves the missing-profile code so sign-in can offer profile setup', async () => {
+    setApiResponse(
+    {
+      error: 'No FadeSafe profile is linked to this account.',
+      code: 'PROFILE_NOT_FOUND',
+    },
+    false,
+    404,
+    )
+
+    await expect(loadCurrentUser('clerk-session-token')).rejects.toMatchObject({
+    code: 'PROFILE_NOT_FOUND',
+    message: 'No FadeSafe profile is linked to this account.',
+    })
   })
 
   it('clears the current user on logout', async () => {

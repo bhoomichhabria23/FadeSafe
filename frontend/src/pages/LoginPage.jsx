@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useAuth, useSignIn } from '@clerk/react'
+import { useAuth, useClerk, useSignIn } from '@clerk/react'
 import { LockKeyhole, LoaderCircle, Mail } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout.jsx'
 import { FormField } from '../components/FormField.jsx'
 import { LoginOtpVerification } from '../components/LoginOtpVerification.jsx'
 import { loadCurrentUser } from '../services/api.js'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const missingProfileMessage =
+  'This sign-in has no FadeSafe profile. Restore the profile before signing in again.'
 
 const throwClerkError = (error, fallbackMessage) => {
   if (error) {
@@ -17,13 +19,15 @@ const throwClerkError = (error, fallbackMessage) => {
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { signOut } = useClerk()
   const { signIn } = useSignIn()
   const { getToken, isLoaded, isSignedIn } = useAuth()
   const [stage, setStage] = useState('email')
   const [emailAddress, setEmailAddress] = useState('')
   const [otp, setOtp] = useState('')
   const [emailError, setEmailError] = useState('')
-  const [apiError, setApiError] = useState('')
+  const [apiError, setApiError] = useState(location.state?.authNotice || '')
   const [showSignupLink, setShowSignupLink] = useState(false)
   const [otpNotice, setOtpNotice] = useState('')
   const [isSendingOtp, setIsSendingOtp] = useState(false)
@@ -53,14 +57,31 @@ export function LoginPage() {
       })
       .catch((error) => {
         if (isCurrent) {
-          setApiError(error.message)
+          if (error.code === 'PROFILE_NOT_FOUND') {
+            signOut()
+              .then(() => {
+                if (isCurrent) {
+                  setStage('email')
+                  setApiError(missingProfileMessage)
+                }
+              })
+              .catch((signOutError) => {
+                if (isCurrent) {
+                  setApiError(
+                    `Your FadeSafe profile is missing, and sign-out failed: ${signOutError.message}`,
+                  )
+                }
+              })
+          } else {
+            setApiError(error.message)
+          }
         }
       })
 
     return () => {
       isCurrent = false
     }
-  }, [getToken, isLoaded, isSignedIn, navigate])
+  }, [getToken, isLoaded, isSignedIn, navigate, signOut])
 
   const validateEmailAddress = () => {
     if (!emailAddress.trim()) {
@@ -120,7 +141,19 @@ export function LoginPage() {
           : '/customer/dashboard',
       )
     } catch (error) {
-      setApiError(error.message)
+      if (error.code === 'PROFILE_NOT_FOUND') {
+        try {
+          await signOut()
+          setStage('email')
+          setApiError(missingProfileMessage)
+        } catch (signOutError) {
+          setApiError(
+            `Your FadeSafe profile is missing, and sign-out failed: ${signOutError.message}`,
+          )
+        }
+      } else {
+        setApiError(error.message)
+      }
     } finally {
       setIsVerifying(false)
     }
@@ -182,7 +215,7 @@ export function LoginPage() {
 
         {isLoaded && isSignedIn && !apiError ? (
           <p role="status" className="mt-7 text-sm text-[#68786F]">
-            You’re already signed in. Opening your dashboard...
+            Checking your FadeSafe profile...
           </p>
         ) : stage === 'email' ? (
           <form onSubmit={handleSendOtp} noValidate>

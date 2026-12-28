@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAuth, useSignUp } from '@clerk/react'
+import { useAuth, useClerk, useSignUp } from '@clerk/react'
 import {
   Check,
   Clock3,
@@ -17,10 +17,13 @@ import { FormField } from '../components/FormField.jsx'
 import { OtpVerification } from '../components/OtpVerification.jsx'
 import {
   completeShopOwnerSignup,
+  loadCurrentUser,
   registerUser,
 } from '../services/api.js'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const missingProfileMessage =
+  'This sign-in has no FadeSafe profile. Restore the profile before signing in again.'
 const clerkFieldLabels = {
   email_address: 'email address',
   first_name: 'first name',
@@ -39,8 +42,10 @@ const throwClerkError = (error, fallbackMessage) => {
 export function SignupPage() {
   const navigate = useNavigate()
   const { signUp } = useSignUp()
-  const { getToken } = useAuth()
+  const { signOut } = useClerk()
+  const { getToken, isLoaded, isSignedIn } = useAuth()
   const [stage, setStage] = useState('details')
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
   const [fullName, setFullName] = useState('')
   const [emailAddress, setEmailAddress] = useState('')
   const [accountType, setAccountType] = useState('')
@@ -61,6 +66,62 @@ export function SignupPage() {
   })
   const [shopErrors, setShopErrors] = useState({})
   const [isCompletingSignup, setIsCompletingSignup] = useState(false)
+
+  useEffect(() => {
+    if (!isLoaded) {
+      return
+    }
+    if (!isSignedIn || stage !== 'details') {
+      return
+    }
+
+    let isCurrent = true
+    getToken()
+      .then((token) => loadCurrentUser(token))
+      .then((user) => {
+        if (isCurrent) {
+          navigate(
+            user.role === 'seller'
+              ? '/seller/dashboard'
+              : '/customer/dashboard',
+            { replace: true },
+          )
+        }
+      })
+      .catch(async (error) => {
+        if (!isCurrent) {
+          return
+        }
+        if (error.code === 'PROFILE_NOT_FOUND') {
+          try {
+            await signOut()
+            if (isCurrent) {
+              navigate('/login', {
+                replace: true,
+                state: { authNotice: missingProfileMessage },
+              })
+            }
+          } catch (signOutError) {
+            if (isCurrent) {
+              setApiError(
+                `Your FadeSafe profile is missing, and sign-out failed: ${signOutError.message}`,
+              )
+            }
+          }
+          return
+        }
+        setApiError(error.message)
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsCheckingSession(false)
+        }
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [getToken, isLoaded, isSignedIn, navigate, signOut, stage])
 
   const validateDetails = () => {
     const nextErrors = {}
@@ -255,6 +316,14 @@ export function SignupPage() {
       ...currentErrors,
       [field]: '',
     }))
+  }
+
+  if (!isLoaded || (isSignedIn && stage === 'details' && isCheckingSession)) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F7FAF7] text-sm text-[#68786F]">
+        Checking your FadeSafe session...
+      </main>
+    )
   }
 
   if (stage === 'shopDetails') {

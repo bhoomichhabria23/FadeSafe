@@ -294,6 +294,14 @@ export function getMockComplaints() {
   return loadMockComplaints()
 }
 
+export function getCustomerMockComplaints(customerEmail) {
+  const normalizedEmail = customerEmail.trim().toLowerCase()
+  return loadMockComplaints().filter(
+    (complaint) =>
+      complaint.customerEmail.toLowerCase() === normalizedEmail,
+  )
+}
+
 export function getMockComplaintById(complaintId) {
   return loadMockComplaints().find(
     (complaint) => complaint.complaintId === complaintId,

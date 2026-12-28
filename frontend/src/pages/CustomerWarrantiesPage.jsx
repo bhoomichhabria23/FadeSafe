@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
   CalendarDays,
@@ -12,15 +12,54 @@ import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import {
   getCurrentUser,
   getCustomerMockReceipts,
+  getCustomerReceipts,
 } from '../services/api.js'
 
 export function CustomerWarrantiesPage() {
   const navigate = useNavigate()
   const currentUser = getCurrentUser()
   const [activeFilter, setActiveFilter] = useState('All')
-  const receipts = getCustomerMockReceipts(
-    currentUser?.emailAddress || '',
+  const cachedReceipts = useMemo(
+    () => getCustomerMockReceipts(currentUser?.emailAddress || ''),
+    [currentUser?.emailAddress],
   )
+  const [receipts, setReceipts] = useState(cachedReceipts)
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    let isCurrent = true
+    getCustomerReceipts()
+      .then((serverReceipts) => {
+        if (isCurrent) {
+          const serverReceiptIds = new Set(
+            serverReceipts.map((receipt) => receipt.receiptId),
+          )
+          setReceipts([
+            ...serverReceipts,
+            ...cachedReceipts.filter(
+              (receipt) => !serverReceiptIds.has(receipt.receiptId),
+            ),
+          ])
+          setLoadError('')
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setReceipts(cachedReceipts)
+          setLoadError(error.message)
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [cachedReceipts])
 
   const warrantyStatus = (warrantyEndDate) => {
     if (!warrantyEndDate) {
@@ -114,8 +153,21 @@ export function CustomerWarrantiesPage() {
           ))}
         </div>
 
+        {loadError ? (
+          <p role="alert" className="mt-5 text-sm text-[#A33E38]">
+            Could not refresh warranties: {loadError}
+          </p>
+        ) : null}
+
         <section className="mt-8">
-          {filteredWarranties.length > 0 ? (
+          {isLoading && filteredWarranties.length === 0 ? (
+            <div
+              role="status"
+              className="flex min-h-[360px] items-center justify-center rounded-[1.5rem] border border-dashed border-[#CBD8D1] bg-white px-5 text-center text-sm text-[#68786F]"
+            >
+              Loading your warranties...
+            </div>
+          ) : filteredWarranties.length > 0 ? (
             <div className="space-y-8">
               {['Active', 'Expiring', 'Expired'].map((status) => {
                 const statusWarranties = filteredWarranties.filter(
