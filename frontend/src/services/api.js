@@ -60,10 +60,24 @@ const requestApi = async (path, body, method = 'POST', authToken, signal) => {
     ...(signal ? { signal } : {}),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
-  const payload = await response.json()
+  const responseText = await response.text()
+  let payload
+  try {
+    payload = JSON.parse(responseText)
+  } catch {
+    if (response.ok) {
+      throw new Error(
+        responseText
+          ? 'The server returned an invalid response. Please try again.'
+          : 'The server returned an empty response. Please try again.',
+      )
+    }
+  }
   if (!response.ok) {
-    const error = new Error(payload.error || 'The request could not be completed.')
-    error.code = payload.code
+    const error = new Error(
+      payload?.error || 'The request could not be completed.',
+    )
+    error.code = payload?.code
     throw error
   }
   return payload

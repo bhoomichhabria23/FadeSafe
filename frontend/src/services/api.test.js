@@ -29,7 +29,7 @@ const setApiResponse = (payload, ok = true, status = 200) => {
   globalThis.fetch = vi.fn().mockResolvedValue({
     ok,
     status,
-    json: async () => payload,
+    text: async () => JSON.stringify(payload),
   })
 }
 
@@ -168,6 +168,38 @@ describe('auth api', () => {
           issueType: 'Product not working',
         }),
       }),
+    )
+  })
+
+  it('reports an empty API response without exposing a JSON parsing error', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => '',
+    })
+
+    await expect(
+      generateComplaintDraft({
+        productName: 'Mixer Grinder',
+        issueType: 'Product not working',
+      }),
+    ).rejects.toThrow('The server returned an empty response. Please try again.')
+  })
+
+  it('reports a non-JSON API response clearly', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => '<html>Unexpected error</html>',
+    })
+
+    await expect(
+      generateComplaintDraft({
+        productName: 'Mixer Grinder',
+        issueType: 'Product not working',
+      }),
+    ).rejects.toThrow(
+      'The server returned an invalid response. Please try again.',
     )
   })
 
