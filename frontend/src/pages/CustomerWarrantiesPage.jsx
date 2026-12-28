@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
   ArrowRight,
   CalendarDays,
@@ -9,18 +9,18 @@ import {
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
-import {
-  getCurrentUser,
-  getCustomerMockReceipts,
-} from '../services/api.js'
+import { useCustomerReceipts } from '../hooks/useCustomerReceipts.js'
 
 export function CustomerWarrantiesPage() {
   const navigate = useNavigate()
-  const currentUser = getCurrentUser()
+  const {
+    receipts: savedReceipts,
+    error: receiptError,
+    isLoading: isLoadingReceipts,
+    retry: retryReceipts,
+  } = useCustomerReceipts()
   const [activeFilter, setActiveFilter] = useState('All')
-  const receipts = getCustomerMockReceipts(
-    currentUser?.emailAddress || '',
-  )
+  const receipts = savedReceipts || []
 
   const warrantyStatus = (warrantyEndDate) => {
     if (!warrantyEndDate) {
@@ -41,14 +41,10 @@ export function CustomerWarrantiesPage() {
     return 'Active'
   }
 
-  const warranties = useMemo(
-    () =>
-      receipts.map((receipt) => ({
-        ...receipt,
-        status: warrantyStatus(receipt.warrantyEndDate),
-      })),
-    [receipts],
-  )
+  const warranties = receipts.map((receipt) => ({
+    ...receipt,
+    status: warrantyStatus(receipt.warrantyEndDate),
+  }))
 
   const filteredWarranties =
     activeFilter === 'All'
@@ -92,6 +88,27 @@ export function CustomerWarrantiesPage() {
           </Link>
         </div>
 
+        {receiptError ? (
+          <div
+            role="alert"
+            className="mt-5 flex flex-col gap-3 rounded-xl border border-[#F0C9C6] bg-[#FFF8F7] px-4 py-3 text-sm font-semibold text-[#A33E38] sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>Could not load your warranties: {receiptError}</span>
+            <button
+              type="button"
+              onClick={retryReceipts}
+              className="w-fit rounded-lg border border-[#C95D57] px-3 py-1.5 text-sm font-bold text-[#A33E38] hover:bg-white"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+        {isLoadingReceipts ? (
+          <p role="status" className="mt-5 text-sm font-semibold text-[#68786F]">
+            Loading your warranties…
+          </p>
+        ) : null}
+
         <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {['All', 'Active', 'Expiring', 'Expired'].map((filter) => (
             <button
@@ -108,14 +125,22 @@ export function CustomerWarrantiesPage() {
                 {filter}
               </span>
               <span className="text-2xl font-bold text-[#103D32]">
-                {counts[filter]}
+                {savedReceipts ? counts[filter] : '—'}
               </span>
             </button>
           ))}
         </div>
 
         <section className="mt-8">
-          {filteredWarranties.length > 0 ? (
+          {savedReceipts === null ? (
+            <div className="flex min-h-[360px] items-center justify-center rounded-[1.5rem] border border-dashed border-[#CBD8D1] bg-white px-5 text-center">
+              <p className="text-sm font-semibold text-[#68786F]">
+                {isLoadingReceipts
+                  ? 'Loading warranties…'
+                  : 'Warranty data is unavailable. Use Retry to try again.'}
+              </p>
+            </div>
+          ) : filteredWarranties.length > 0 ? (
             <div className="space-y-8">
               {['Active', 'Expiring', 'Expired'].map((status) => {
                 const statusWarranties = filteredWarranties.filter(

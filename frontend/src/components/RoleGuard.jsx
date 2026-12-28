@@ -18,17 +18,19 @@ export function RoleGuard({ requiredRole }) {
       isSignedIn &&
       (!currentUser || currentUser._needsProfileRefresh)
     ) {
-      loadCurrentUser(getToken())
-        .then((user) => {
+      const refreshProfile = async () => {
+        try {
+          const user = await loadCurrentUser(await getToken())
           if (isCurrent) {
             setCurrentUser(user)
           }
-        })
-        .catch(() => {
+        } catch {
           if (isCurrent) {
             setProfileLoadFailed(true)
           }
-        })
+        }
+      }
+      refreshProfile()
     }
     return () => {
       isCurrent = false

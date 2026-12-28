@@ -105,6 +105,7 @@ const serializeReceipt = (receipt, stampImageDataUrl) => ({
   warrantyPeriod: receipt.warrantyPeriod,
   warrantyEndDate: receipt.warrantyEndDate,
   warrantyCoverage: receipt.warrantyCoverage,
+  createdAt: receipt.createdAt?.toISOString(),
   ...(stampImageDataUrl ? { stampImageDataUrl } : {}),
 })
 
@@ -202,6 +203,43 @@ app.get('/api/users/me', async (request, response) => {
 
   await activatePendingSeller(user, autoActivateSellersForDevelopment)
   return response.json({ user: serializeUser(user) })
+})
+
+app.get('/api/seller/dashboard', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to view your seller dashboard.', 401)
+  }
+
+  let seller = await User.findOne({
+    clerkUserId: userId,
+    role: 'seller',
+  })
+  if (!seller) {
+    return invalidRequest(
+      response,
+      'No seller profile is linked to this account.',
+      404,
+    )
+  }
+  seller = await activatePendingSeller(
+    seller,
+    autoActivateSellersForDevelopment,
+  )
+  if (seller.status !== 'active') {
+    return invalidRequest(
+      response,
+      'The seller account is awaiting verification.',
+      403,
+    )
+  }
+
+  const receipts = await Receipt.find({ sellerId: seller._id }).sort({
+    createdAt: -1,
+  })
+  return response.json({
+    receipts: receipts.map((receipt) => serializeReceipt(receipt)),
+  })
 })
 
 app.post('/api/receipts', async (request, response) => {

@@ -47,7 +47,7 @@ export const setAuthTokenProvider = (provider) => {
   authTokenProvider = provider
 }
 
-const requestApi = async (path, body, method = 'POST', authToken) => {
+const requestApi = async (path, body, method = 'POST', authToken, signal) => {
   const token = authToken || (authTokenProvider && (await authTokenProvider()))
   const headers = { 'Content-Type': 'application/json' }
   if (token) {
@@ -57,6 +57,7 @@ const requestApi = async (path, body, method = 'POST', authToken) => {
   const response = await fetch(`${apiBaseUrl}/api${path}`, {
     method,
     headers,
+    ...(signal ? { signal } : {}),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
   const payload = await response.json()
@@ -279,6 +280,7 @@ export function saveMockComplaint(complaintDetails) {
     ...complaintDetails,
     customerEmail: complaintDetails.customerEmail.trim().toLowerCase(),
     status: 'Awaiting seller',
+    createdAt: complaintDetails.createdAt || new Date().toISOString(),
   }
   savedComplaints.push(nextComplaint)
   if (browserStorage) {
@@ -294,10 +296,43 @@ export function getMockComplaints() {
   return loadMockComplaints()
 }
 
+export function getCustomerMockComplaints(customerEmail) {
+  const normalizedEmail = (customerEmail || '').trim().toLowerCase()
+  return loadMockComplaints()
+    .filter(
+      (complaint) =>
+        complaint.customerEmail?.trim().toLowerCase() === normalizedEmail,
+    )
+    .sort(
+      (left, right) =>
+        new Date(right.createdAt || 0) - new Date(left.createdAt || 0),
+    )
+}
+
 export function getMockComplaintById(complaintId) {
   return loadMockComplaints().find(
     (complaint) => complaint.complaintId === complaintId,
   )
+}
+
+export function updateMockComplaintStatus(complaintId, status) {
+  const browserStorage = getBrowserStorage()
+  const savedComplaints = loadMockComplaints()
+  const complaintIndex = savedComplaints.findIndex(
+    (complaint) => complaint.complaintId === complaintId,
+  )
+  if (complaintIndex < 0) {
+    return undefined
+  }
+
+  savedComplaints[complaintIndex].status = status
+  if (browserStorage) {
+    browserStorage.setItem(
+      complaintsStorageKey,
+      JSON.stringify(savedComplaints),
+    )
+  }
+  return savedComplaints[complaintIndex]
 }
 
 export function updateMockOldBillStatus(customerEmail, status) {
@@ -440,9 +475,19 @@ export async function getReceipt(receiptId) {
   )
 }
 
-export async function getCustomerReceipts() {
-  const { receipts } = await requestApi('/receipts', undefined, 'GET')
+export async function getCustomerReceipts(authToken, signal) {
+  const { receipts } = await requestApi(
+    '/receipts',
+    undefined,
+    'GET',
+    authToken,
+    signal,
+  )
   return receipts
+}
+
+export async function getSellerDashboard(authToken, signal) {
+  return requestApi('/seller/dashboard', undefined, 'GET', authToken, signal)
 }
 
 export async function loadCurrentUser(authToken) {

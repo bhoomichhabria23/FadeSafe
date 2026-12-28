@@ -8,7 +8,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import {
   getMockReceiptById,
@@ -202,6 +202,12 @@ export function CustomerComplaintPage() {
     <div className="min-h-screen bg-[#F7FAF7]">
       <CustomerHeader />
       <main className="mx-auto w-full max-w-[1440px] px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
+        <Link
+          to="/customer/complaints"
+          className="text-sm font-bold text-[#16866A] hover:text-[#103D32]"
+        >
+          Back to my complaints
+        </Link>
         <div className="relative overflow-hidden rounded-[1.75rem] border border-[#D8E1DC] bg-white px-6 py-7 shadow-[0_16px_42px_rgba(16,61,50,0.08)] sm:px-8 sm:py-8">
           <div className="absolute right-0 top-0 h-36 w-36 rounded-bl-full bg-[linear-gradient(135deg,rgba(221,243,233,0.9),rgba(221,243,233,0))]" />
           <div className="relative">
@@ -386,7 +392,15 @@ export function CustomerComplaintPage() {
                   className="h-5 w-5 shrink-0 text-[#16866A]"
                   aria-hidden="true"
                 />
-                Complaint submitted.
+                <div>
+                  <p>Complaint submitted.</p>
+                  <Link
+                    to="/customer/complaints"
+                    className="mt-2 inline-block font-bold text-[#16866A] hover:text-[#103D32]"
+                  >
+                    View my complaints
+                  </Link>
+                </div>
               </div>
             ) : null}
 
