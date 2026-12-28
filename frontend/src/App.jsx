@@ -8,6 +8,7 @@ import { RoleGuard } from './components/RoleGuard.jsx'
 import { CustomerReceiptPage } from './pages/CustomerReceiptPage.jsx'
 import { CustomerWarrantiesPage } from './pages/CustomerWarrantiesPage.jsx'
 import { CustomerReceiptDetailPage } from './pages/CustomerReceiptDetailPage.jsx'
+import { CustomerComplaintsPage } from './pages/CustomerComplaintsPage.jsx'
 import { CustomerComplaintPage } from './pages/CustomerComplaintPage.jsx'
 import { CustomerUploadOldBillPage } from './pages/CustomerUploadOldBillPage.jsx'
 import {
@@ -57,7 +58,7 @@ function App() {
           />
           <Route
             path="/customer/complaints"
-            element={<CustomerComplaintPage />}
+            element={<CustomerComplaintsPage />}
           />
           <Route
             path="/customer/complaints/:receiptId"

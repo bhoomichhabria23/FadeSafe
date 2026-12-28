@@ -4,14 +4,17 @@ import {
   createReceipt,
   generateComplaintDraft,
   getCustomerReceipts,
-  getCustomerMockComplaints,
   getCurrentUser,
+  getMockComplaintById,
+  getCustomerMockComplaints,
   getReceipt,
+  getSellerDashboard,
   loadCurrentUser,
   logoutMockUser,
   registerUser,
   saveMockComplaint,
   setAuthTokenProvider,
+  updateMockComplaintStatus,
 } from './api.js'
 
 const demoUser = {
@@ -198,27 +201,87 @@ describe('auth api', () => {
     )
   })
 
-  it('shows only this customer’s saved complaints', () => {
+  it('uses the explicitly resolved token when loading customer receipts', async () => {
+    const receipts = [{ receiptId: 'FS-ABC123' }]
+    const abortController = new AbortController()
+    setApiResponse({ receipts })
+
+    await expect(
+      getCustomerReceipts('customer-session-token', abortController.signal),
+    ).resolves.toEqual(receipts)
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/receipts',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer customer-session-token',
+        }),
+        signal: abortController.signal,
+      }),
+    )
+  })
+
+  it('loads seller dashboard receipts with the signed-in seller token', async () => {
+    const dashboard = { receipts: [{ receiptId: 'FS-ABC123' }] }
+    setApiResponse(dashboard)
+    setAuthTokenProvider(async () => 'seller-session-token')
+
+    await expect(getSellerDashboard()).resolves.toEqual(dashboard)
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/seller/dashboard',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer seller-session-token',
+        }),
+      }),
+    )
+  })
+
+  it('persists seller decisions on complaints', () => {
     saveMockComplaint({
-      complaintId: 'C-1001',
+      complaintId: 'C-1234',
       customerEmail: 'customer@example.com',
-      issueType: 'Damaged product',
       receiptId: 'FS-ABC123',
-    })
-    saveMockComplaint({
-      complaintId: 'C-1002',
-      customerEmail: 'other@example.com',
-      issueType: 'Missing parts',
-      receiptId: 'FS-DEF456',
+      description: 'The product is not working.',
     })
 
-    expect(getCustomerMockComplaints('CUSTOMER@example.com')).toMatchObject([
-      {
-        complaintId: 'C-1001',
-        customerEmail: 'customer@example.com',
-        issueType: 'Damaged product',
-      },
-    ])
+    expect(
+      updateMockComplaintStatus('C-1234', 'Complaint accepted'),
+    ).toMatchObject({ status: 'Complaint accepted' })
+    expect(getMockComplaintById('C-1234')).toMatchObject({
+      status: 'Complaint accepted',
+    })
+  })
+
+  it('lists only the signed-in customer complaints newest first', () => {
+    saveMockComplaint({
+      complaintId: 'C-OLD',
+      customerEmail: 'customer@example.com',
+      receiptId: 'FS-OLD',
+      description: 'Older complaint.',
+      createdAt: '2026-01-01T12:00:00.000Z',
+    })
+    saveMockComplaint({
+      complaintId: 'C-OTHER',
+      customerEmail: 'other@example.com',
+      receiptId: 'FS-OTHER',
+      description: 'Another customer complaint.',
+      createdAt: '2026-02-01T12:00:00.000Z',
+    })
+    saveMockComplaint({
+      complaintId: 'C-NEW',
+      customerEmail: 'CUSTOMER@example.com',
+      receiptId: 'FS-NEW',
+      description: 'Newer complaint.',
+      createdAt: '2026-03-01T12:00:00.000Z',
+    })
+
+    expect(
+      getCustomerMockComplaints('customer@example.com').map(
+        (complaint) => complaint.complaintId,
+      ),
+    ).toEqual(['C-NEW', 'C-OLD'])
   })
 
   it('creates a profile from the backend after Clerk verification', async () => {
@@ -306,19 +369,19 @@ describe('auth api', () => {
     ).rejects.toThrow('An account already exists for this email.')
   })
 
-  it('preserves the missing-profile code so sign-in can offer profile setup', async () => {
+  it('preserves the missing-profile code for sign-in handling', async () => {
     setApiResponse(
-    {
-      error: 'No FadeSafe profile is linked to this account.',
-      code: 'PROFILE_NOT_FOUND',
-    },
-    false,
-    404,
+      {
+        error: 'No FadeSafe profile is linked to this account.',
+        code: 'PROFILE_NOT_FOUND',
+      },
+      false,
+      404,
     )
 
     await expect(loadCurrentUser('clerk-session-token')).rejects.toMatchObject({
-    code: 'PROFILE_NOT_FOUND',
-    message: 'No FadeSafe profile is linked to this account.',
+      code: 'PROFILE_NOT_FOUND',
+      message: 'No FadeSafe profile is linked to this account.',
     })
   })
 

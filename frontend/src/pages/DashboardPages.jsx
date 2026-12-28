@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '@clerk/react'
 import {
   BarChart3,
   CalendarDays,
@@ -18,29 +19,28 @@ import { DashboardLayout } from '../components/DashboardLayout.jsx'
 import {
   getCurrentUser,
   getCustomerMockComplaints,
-  getCustomerMockReceipts,
-  getCustomerReceipts,
+  getMockComplaints,
+  getMockOldBills,
+  getSellerDashboard,
 } from '../services/api.js'
+import { buildSellerDashboardData } from '../services/sellerDashboard.js'
+import { useCustomerReceipts } from '../hooks/useCustomerReceipts.js'
 
 export function CustomerDashboard() {
   const currentUser = getCurrentUser()
-  const cachedReceipts = useMemo(
-    () => getCustomerMockReceipts(currentUser?.emailAddress || ''),
-    [currentUser?.emailAddress],
-  )
-  const recentComplaints = useMemo(
-    () =>
-      getCustomerMockComplaints(currentUser?.emailAddress || '')
-        .slice()
-        .reverse()
-        .slice(0, 3),
-    [currentUser?.emailAddress],
-  )
-  const [receipts, setReceipts] = useState(cachedReceipts)
-  const [isLoadingReceipts, setIsLoadingReceipts] = useState(true)
-  const [receiptsError, setReceiptsError] = useState('')
+  const {
+    receipts: savedReceipts,
+    error: receiptError,
+    isLoading: isLoadingReceipts,
+    retry: retryReceipts,
+  } = useCustomerReceipts()
   const firstName =
     currentUser?.fullName?.trim().split(' ')[0] || 'Customer'
+  const receipts = savedReceipts || []
+  const recentComplaints = useMemo(
+    () => getCustomerMockComplaints(currentUser?.emailAddress || '').slice(0, 3),
+    [currentUser?.emailAddress],
+  )
   const warranties = receipts.map((receipt) => ({
     ...receipt,
     status: getWarrantyStatus(receipt.warrantyEndDate),
@@ -54,39 +54,6 @@ export function CustomerDashboard() {
   const expiredCount = warranties.filter(
     (warranty) => warranty.status === 'Expired',
   ).length
-
-  useEffect(() => {
-    let isCurrent = true
-    getCustomerReceipts()
-      .then((serverReceipts) => {
-        if (isCurrent) {
-          const serverReceiptIds = new Set(
-            serverReceipts.map((receipt) => receipt.receiptId),
-          )
-          setReceipts([
-            ...serverReceipts,
-            ...cachedReceipts.filter(
-              (receipt) => !serverReceiptIds.has(receipt.receiptId),
-            ),
-          ])
-          setReceiptsError('')
-        }
-      })
-      .catch((error) => {
-        if (isCurrent) {
-          setReceipts(cachedReceipts)
-          setReceiptsError(error.message)
-        }
-      })
-      .finally(() => {
-        if (isCurrent) {
-          setIsLoadingReceipts(false)
-        }
-      })
-    return () => {
-      isCurrent = false
-    }
-  }, [cachedReceipts])
 
   return (
     <DashboardLayout showCustomerNavigation>
@@ -111,26 +78,41 @@ export function CustomerDashboard() {
       <section className="mt-7 grid gap-5 sm:grid-cols-3">
         <CustomerMetric
           icon={ShieldCheck}
-          value={activeCount}
+          value={savedReceipts ? activeCount : '—'}
           label="Active"
           color="emerald"
         />
         <CustomerMetric
           icon={Clock3}
-          value={expiringCount}
+          value={savedReceipts ? expiringCount : '—'}
           label="Expiring soon"
           color="amber"
         />
         <CustomerMetric
           icon={CalendarDays}
-          value={expiredCount}
+          value={savedReceipts ? expiredCount : '—'}
           label="Expired"
           color="gray"
         />
       </section>
-      {receiptsError ? (
-        <p role="alert" className="mt-5 text-sm text-[#A33E38]">
-          Could not refresh your warranty overview: {receiptsError}
+      {receiptError ? (
+        <div
+          role="alert"
+          className="mt-5 flex flex-col gap-3 rounded-xl border border-[#F0C9C6] bg-[#FFF8F7] px-4 py-3 text-sm font-semibold text-[#A33E38] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span>Could not load your warranty data: {receiptError}</span>
+          <button
+            type="button"
+            onClick={retryReceipts}
+            className="w-fit rounded-lg border border-[#C95D57] px-3 py-1.5 text-sm font-bold text-[#A33E38] hover:bg-white"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+      {isLoadingReceipts ? (
+        <p role="status" className="mt-5 text-sm font-semibold text-[#68786F]">
+          Loading your warranty data…
         </p>
       ) : null}
 
@@ -152,12 +134,13 @@ export function CustomerDashboard() {
           </Link>
         </div>
 
-        {isLoadingReceipts && warranties.length === 0 ? (
-          <div
-            role="status"
-            className="mt-5 flex min-h-48 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center text-sm text-[#68786F]"
-          >
-            Loading your warranties...
+        {savedReceipts === null ? (
+          <div className="mt-5 flex min-h-48 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
+            <p className="text-sm font-semibold text-[#68786F]">
+              {isLoadingReceipts
+                ? 'Loading receipts…'
+                : 'Warranty data is unavailable. Use Retry to try again.'}
+            </p>
           </div>
         ) : warranties.length > 0 ? (
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -276,7 +259,7 @@ function WarrantyCard({ warranty }) {
           View receipt
         </Link>
         <Link
-          to="/customer/complaints"
+          to={`/customer/complaints/${encodeURIComponent(warranty.receiptId)}`}
           className="flex h-10 flex-1 items-center justify-center rounded-xl bg-[#103D32] text-sm font-bold text-white transition hover:bg-[#0C3128]"
         >
           Raise complaint
@@ -337,9 +320,87 @@ function CustomerMetric({ icon: Icon, value, label, color }) {
 }
 
 export function SellerDashboard() {
+  const { getToken, isLoaded, isSignedIn } = useAuth()
   const currentUser = getCurrentUser()
   const shopName = currentUser?.shopName || currentUser?.fullName || 'Your shop'
   const [dateRange, setDateRange] = useState('Last 30 days')
+  const [dashboardRecords, setDashboardRecords] = useState(null)
+  const [dashboardError, setDashboardError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) {
+      return undefined
+    }
+
+    let isCurrent = true
+    const abortController = new AbortController()
+    let timeoutId
+
+    const loadDashboard = async () => {
+      const timeout = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          abortController.abort()
+          reject(new Error('Dashboard request timed out. Please retry.'))
+        }, 15000)
+      })
+
+      try {
+        const request = (async () => {
+          const token = await getToken()
+          if (!token) {
+            throw new Error('Your sign-in session is unavailable. Please sign in again.')
+          }
+          return getSellerDashboard(token, abortController.signal)
+        })()
+        const { receipts } = await Promise.race([request, timeout])
+        if (!Array.isArray(receipts)) {
+          throw new Error('The seller dashboard response was invalid.')
+        }
+        if (isCurrent) {
+          setDashboardRecords({
+            receipts,
+            complaints: getMockComplaints(),
+            oldBills: getMockOldBills(),
+          })
+        }
+      } catch (error) {
+        if (isCurrent) {
+          setDashboardError(
+            abortController.signal.aborted
+              ? 'Dashboard request timed out. Please retry.'
+              : error.message,
+          )
+        }
+      } finally {
+        clearTimeout(timeoutId)
+        if (isCurrent) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    loadDashboard()
+
+    return () => {
+      isCurrent = false
+      clearTimeout(timeoutId)
+      abortController.abort()
+    }
+  }, [getToken, isLoaded, isSignedIn, refreshKey])
+
+  const dashboardData = useMemo(
+    () =>
+      dashboardRecords
+        ? buildSellerDashboardData({
+            ...dashboardRecords,
+            shopName,
+            dateRange,
+          })
+        : null,
+    [dashboardRecords, dateRange, shopName],
+  )
 
   return (
     <DashboardLayout showSellerNavigation>
@@ -369,28 +430,54 @@ export function SellerDashboard() {
         </label>
       </div>
 
+      {isLoading ? (
+        <p role="status" className="mt-5 text-sm font-semibold text-[#68786F]">
+          Loading your seller dashboard…
+        </p>
+      ) : null}
+      {dashboardError ? (
+        <div
+          role="alert"
+          className="mt-5 flex flex-col gap-3 rounded-xl border border-[#F0C9C6] bg-[#FFF8F7] px-4 py-3 text-sm font-semibold text-[#A33E38] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span>Could not load dashboard data: {dashboardError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setDashboardRecords(null)
+              setDashboardError('')
+              setIsLoading(true)
+              setRefreshKey((current) => current + 1)
+            }}
+            className="w-fit rounded-lg border border-[#C95D57] px-3 py-1.5 text-sm font-bold text-[#A33E38] hover:bg-white"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
       <section className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <DashboardMetric
           icon={ReceiptText}
-          value="0"
+          value={dashboardData?.totalReceipts ?? '—'}
           label="Total receipts"
           color="emerald"
         />
         <DashboardMetric
           icon={ShieldCheck}
-          value="0"
+          value={dashboardData?.activeWarranties ?? '—'}
           label="Active warranties"
           color="green"
         />
         <DashboardMetric
           icon={Hourglass}
-          value="0"
+          value={dashboardData?.pendingVerifications ?? '—'}
           label="Pending verifications"
           color="amber"
         />
         <DashboardMetric
           icon={MessageCircle}
-          value="0"
+          value={dashboardData?.openComplaints ?? '—'}
           label="Open complaints"
           color="rose"
         />
@@ -412,16 +499,38 @@ export function SellerDashboard() {
               aria-hidden="true"
             />
           </div>
-          <div className="mt-6 flex min-h-52 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
-            <div>
-              <p className="font-bold text-[#26352F]">
-                No analytics data yet
+          {dashboardData ? (
+            <div className="mt-6 space-y-5 rounded-xl border border-[#D8E1DC] bg-[#F7FAF7] p-5">
+              <p className="text-sm text-[#68786F]">
+                {dashboardData.totalReceipts} receipts in {dateRange.toLowerCase()}
               </p>
-              <p className="mt-2 text-sm text-[#68786F]">
-                Warranty activity will appear after receipts are created.
-              </p>
+              <WarrantyAnalyticsRow
+                label="Active warranties"
+                value={dashboardData.activeReceiptCount}
+                total={
+                  dashboardData.activeReceiptCount +
+                  dashboardData.expiredReceiptCount
+                }
+                color="bg-[#16866A]"
+              />
+              <WarrantyAnalyticsRow
+                label="Expired warranties"
+                value={dashboardData.expiredReceiptCount}
+                total={
+                  dashboardData.activeReceiptCount +
+                  dashboardData.expiredReceiptCount
+                }
+                color="bg-[#9AA69F]"
+              />
             </div>
-          </div>
+          ) : (
+            <DashboardPanelMessage
+              isLoading={isLoading}
+              error={dashboardError}
+              loadingText="Loading warranty activity…"
+              emptyText="Create a warranty receipt to see activity here."
+            />
+          )}
         </div>
 
         <div className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
@@ -439,11 +548,30 @@ export function SellerDashboard() {
               aria-hidden="true"
             />
           </div>
-          <div className="mt-6 flex min-h-52 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
-            <p className="text-sm font-semibold text-[#68786F]">
-              No pending verifications
-            </p>
-          </div>
+          {dashboardData?.pendingBills.length ? (
+            <ul className="mt-6 divide-y divide-[#EDF1EE] rounded-xl border border-[#D8E1DC]">
+              {dashboardData.pendingBills.slice(0, 4).map((bill, index) => (
+                <li
+                  key={`${bill.customerEmail}-${index}`}
+                  className="px-4 py-3"
+                >
+                  <p className="text-sm font-bold text-[#26352F]">
+                    {bill.customerName || bill.customerEmail}
+                  </p>
+                  <p className="mt-1 text-xs text-[#68786F]">
+                    {bill.productName || 'Warranty proof awaiting review'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <DashboardPanelMessage
+              isLoading={isLoading}
+              error={dashboardError}
+              loadingText="Loading verification requests…"
+              emptyText="No pending verifications"
+            />
+          )}
         </div>
       </section>
 
@@ -460,16 +588,35 @@ export function SellerDashboard() {
               View all
             </Link>
           </div>
-          <div className="mt-5 flex min-h-44 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
-            <div>
-              <p className="font-bold text-[#26352F]">
-                No warranty receipts yet
-              </p>
-              <p className="mt-2 text-sm text-[#68786F]">
-                Create a receipt to start your warranty history.
-              </p>
-            </div>
-          </div>
+          {dashboardData?.recentReceipts.length ? (
+            <ul className="mt-5 divide-y divide-[#EDF1EE] rounded-xl border border-[#D8E1DC]">
+              {dashboardData.recentReceipts.map((receipt) => (
+                <li
+                  key={receipt.receiptId}
+                  className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="text-sm font-bold text-[#26352F]">
+                      {receipt.productName}
+                    </p>
+                    <p className="mt-1 text-xs text-[#68786F]">
+                      {receipt.customerName} · {receipt.receiptId}
+                    </p>
+                  </div>
+                  <p className="text-xs font-semibold text-[#68786F]">
+                    {formatReceiptCreatedAt(receipt.createdAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <DashboardPanelMessage
+              isLoading={isLoading}
+              error={dashboardError}
+              loadingText="Loading recent receipts…"
+              emptyText="No warranty receipts in this date range."
+            />
+          )}
         </div>
 
         <div className="relative overflow-hidden rounded-[1.5rem] bg-[#103D32] p-6 text-white shadow-[0_18px_44px_rgba(16,61,50,0.18)]">
@@ -496,6 +643,66 @@ export function SellerDashboard() {
       </section>
     </DashboardLayout>
   )
+}
+
+function DashboardPanelMessage({
+  isLoading,
+  error,
+  loadingText,
+  emptyText,
+}) {
+  const message = isLoading
+    ? loadingText
+    : error
+      ? 'Dashboard data is unavailable.'
+      : emptyText
+
+  return (
+    <div className="mt-6 flex min-h-44 items-center justify-center rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 text-center">
+      <p className="text-sm font-semibold text-[#68786F]">{message}</p>
+    </div>
+  )
+}
+
+function WarrantyAnalyticsRow({ label, value, total, color }) {
+  const percentage = total > 0 ? (value / total) * 100 : 0
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-4 text-sm">
+        <span className="font-semibold text-[#46574F]">{label}</span>
+        <span className="font-bold text-[#26352F]">{value}</span>
+      </div>
+      <div
+        className="h-2 overflow-hidden rounded-full bg-[#E8EEEA]"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={value}
+      >
+        <div
+          className={`h-full rounded-full ${color}`}
+          style={{ width: `${percentage}%` }}
+        />
+      </div>
+    </div>
+  )
+}
+
+function formatReceiptCreatedAt(value) {
+  if (!value) {
+    return 'Date unavailable'
+  }
+  const createdAt = new Date(value)
+  if (Number.isNaN(createdAt.valueOf())) {
+    return 'Date unavailable'
+  }
+  return createdAt.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
 }
 
 function DashboardMetric({ icon: Icon, value, label, color }) {

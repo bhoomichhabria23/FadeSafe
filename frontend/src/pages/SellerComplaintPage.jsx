@@ -10,18 +10,19 @@ import {
 import { Link } from 'react-router-dom'
 import { useParams } from 'react-router-dom'
 import { SellerHeader } from '../components/SellerHeader.jsx'
-import { getCurrentUser } from '../services/api.js'
-import { getMockComplaintById } from '../services/api.js'
+import {
+  getCurrentUser,
+  getMockComplaintById,
+  updateMockComplaintStatus,
+} from '../services/api.js'
 
 export function SellerComplaintPage() {
   const { customerId: complaintId } = useParams()
+  const resolvedComplaintId = decodeURIComponent(complaintId || '')
   const currentUser = getCurrentUser()
-  const complaint = getMockComplaintById(
-    decodeURIComponent(complaintId || ''),
-  )
+  const complaint = getMockComplaintById(resolvedComplaintId)
   const customerIdentifier =
-    complaint?.customerEmail ||
-    decodeURIComponent(complaintId || '')
+    complaint?.customerEmail || resolvedComplaintId
   const [messages, setMessages] = useState(
     complaint
       ? [
@@ -35,7 +36,11 @@ export function SellerComplaintPage() {
       : [],
   )
   const [reply, setReply] = useState('')
-  const [decision, setDecision] = useState('Awaiting seller')
+  const [decision, setDecision] = useState(
+    complaint?.status || 'Awaiting seller',
+  )
+  const [decisionError, setDecisionError] = useState('')
+  const [decisionNotice, setDecisionNotice] = useState('')
 
   const handleSendReply = (event) => {
     event.preventDefault()
@@ -56,7 +61,29 @@ export function SellerComplaintPage() {
   }
 
   const handleDecision = (nextDecision) => {
-    setDecision(nextDecision)
+    setDecisionError('')
+    setDecisionNotice('')
+    if (!resolvedComplaintId) {
+      setDecisionError('This complaint has no ID and cannot be updated.')
+      return
+    }
+
+    try {
+      const updatedComplaint = updateMockComplaintStatus(
+        resolvedComplaintId,
+        nextDecision,
+      )
+      if (!updatedComplaint) {
+        setDecisionError(
+          'This complaint is not saved in this browser. Reopen it from the complaints list.',
+        )
+        return
+      }
+      setDecision(updatedComplaint.status)
+      setDecisionNotice(`Status saved: ${updatedComplaint.status}.`)
+    } catch (error) {
+      setDecisionError(`Could not save the decision: ${error.message}`)
+    }
   }
 
   return (
@@ -210,6 +237,16 @@ export function SellerComplaintPage() {
                 <X className="h-5 w-5" aria-hidden="true" />
                 Reject complaint
               </button>
+              {decisionError ? (
+                <p role="alert" className="mt-3 text-sm text-[#A33E38]">
+                  {decisionError}
+                </p>
+              ) : null}
+              {decisionNotice ? (
+                <p role="status" className="mt-3 text-sm text-[#16866A]">
+                  {decisionNotice}
+                </p>
+              ) : null}
             </div>
           </aside>
         </div>
