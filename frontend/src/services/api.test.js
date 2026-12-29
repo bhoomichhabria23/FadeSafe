@@ -1,19 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   completeShopOwnerSignup,
+  createOldBill,
   createReceipt,
   generateComplaintDraft,
   getCustomerReceipts,
   getCurrentUser,
+  getAvailableSellers,
   getMockComplaintById,
   getCustomerMockComplaints,
   getReceipt,
   getSellerDashboard,
+  getSellerOldBill,
+  getSellerOldBills,
   loadCurrentUser,
   logoutMockUser,
   registerUser,
   saveMockComplaint,
   setAuthTokenProvider,
+  updateSellerOldBillStatus,
   updateMockComplaintStatus,
 } from './api.js'
 
@@ -267,6 +272,141 @@ describe('auth api', () => {
           Authorization: 'Bearer seller-session-token',
         }),
       }),
+    )
+  })
+
+  it('submits old bill details and its image to the backend', async () => {
+    globalThis.FileReader = class {
+      readAsDataURL() {
+        this.result = 'data:image/png;base64,SGVsbG8='
+        this.onload()
+      }
+    }
+    setApiResponse({ bill: { id: 'bill-1' } })
+    setAuthTokenProvider(async () => 'customer-session-token')
+
+    await expect(
+      createOldBill({
+        billImage: {},
+        hasConsent: true,
+        sellerId: 'seller-1',
+        shopName: 'Green Shop',
+        productName: 'Mixer',
+        purchaseDate: '2025-03-14',
+        serialNumber: '',
+        price: '1250',
+        warrantyDuration: '12 months',
+      }),
+    ).resolves.toEqual({ bill: { id: 'bill-1' } })
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/old-bills',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer customer-session-token',
+        }),
+        body: JSON.stringify({
+          hasConsent: true,
+          sellerId: 'seller-1',
+          shopName: 'Green Shop',
+          productName: 'Mixer',
+          purchaseDate: '2025-03-14',
+          serialNumber: '',
+          price: '1250',
+          warrantyDuration: '12 months',
+          billImageDataUrl: 'data:image/png;base64,SGVsbG8=',
+        }),
+      }),
+    )
+    expect(storedValues.has('fadesafe_old_bills')).toBe(false)
+  })
+
+  it('loads the signed-in customer seller choices', async () => {
+    setApiResponse({
+      sellers: [{ id: 'seller-1', shopName: 'Green Shop' }],
+    })
+    setAuthTokenProvider(async () => 'customer-session-token')
+
+    await expect(getAvailableSellers()).resolves.toEqual([
+      { id: 'seller-1', shopName: 'Green Shop' },
+    ])
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/sellers',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer customer-session-token',
+        }),
+      }),
+    )
+  })
+
+  it('loads seller old bills and persists review decisions through the API', async () => {
+    setAuthTokenProvider(async () => 'seller-session-token')
+    const fetchMock = vi.fn()
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ bills: [{ id: 'bill-1' }] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({
+          bill: { id: 'bill-1', status: 'Pending review' },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () =>
+          JSON.stringify({ bill: { id: 'bill-1', status: 'Approved' } }),
+      })
+    globalThis.fetch = fetchMock
+
+    await expect(getSellerOldBills()).resolves.toEqual([
+      { id: 'bill-1' },
+    ])
+
+    await expect(getSellerOldBill('bill-1')).resolves.toEqual({
+      id: 'bill-1',
+      status: 'Pending review',
+    })
+
+    await expect(
+      updateSellerOldBillStatus('bill-1', 'Approved'),
+    ).resolves.toEqual({ id: 'bill-1', status: 'Approved' })
+
+    expect(globalThis.fetch).toHaveBeenNthCalledWith(
+      1,
+      '/api/seller/old-bills',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer seller-session-token',
+        }),
+      }),
+    )
+    expect(globalThis.fetch).toHaveBeenNthCalledWith(
+      3,
+      '/api/seller/old-bills/bill-1',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'Approved' }),
+      }),
+    )
+  })
+
+  it('explains when the backend returns an HTML 404 instead of API JSON', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      headers: {
+        get: () => 'text/html',
+      },
+    })
+
+    await expect(getSellerOldBills()).rejects.toThrow(
+      'The API endpoint /seller/old-bills was not found. Restart the backend so its routes reload.',
     )
   })
 

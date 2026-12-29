@@ -9,11 +9,14 @@ import {
   generateComplaintDraft,
   validateComplaintDraftInput,
 } from './complaintDraft.js'
+import {
+  isValidEmail,
+  normalizeOldBillInput,
+} from './oldBillValidation.js'
 import { activatePendingSeller } from './sellerAccounts.js'
 
 const port = Number(process.env.PORT || 5000)
 const mongoUri = process.env.MONGODB_URI
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const autoActivateSellersForDevelopment =
   process.env.NODE_ENV !== 'production'
 const app = express()
@@ -72,6 +75,41 @@ const receiptSchema = new mongoose.Schema(
 )
 
 const Receipt = mongoose.model('Receipt', receiptSchema)
+const oldBillSchema = new mongoose.Schema(
+  {
+    customerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
+    sellerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
+    customerName: { type: String, required: true, trim: true },
+    customerEmail: { type: String, required: true, lowercase: true, trim: true },
+    shopName: { type: String, required: true, trim: true },
+    productName: { type: String, required: true, trim: true },
+    purchaseDate: { type: String, required: true },
+    serialNumber: { type: String, trim: true, default: '' },
+    price: { type: Number, required: true, min: 0 },
+    warrantyDuration: { type: String, required: true, trim: true },
+    billImageDataUrl: { type: String, required: true },
+    status: {
+      type: String,
+      required: true,
+      enum: ['Pending review', 'Approved', 'Rejected'],
+      default: 'Pending review',
+    },
+    consentedAt: { type: Date, required: true },
+  },
+  { timestamps: true },
+)
+
+const OldBill = mongoose.model('OldBill', oldBillSchema)
 
 const allowedOrigins = process.env.FRONTEND_ORIGINS
   ? process.env.FRONTEND_ORIGINS.split(',').map((origin) => origin.trim())
@@ -87,8 +125,6 @@ app.use(express.json({ limit: '8mb' }))
 
 const normalizeEmail = (value) =>
   typeof value === 'string' ? value.trim().toLowerCase() : ''
-
-const isValidEmail = (value) => emailPattern.test(value)
 
 const serializeUser = (user) => {
   const { _id, __v, clerkUserId, ...fields } = user.toObject()
@@ -109,6 +145,21 @@ const serializeReceipt = (receipt, stampImageDataUrl) => ({
   ...(stampImageDataUrl ? { stampImageDataUrl } : {}),
 })
 
+const serializeOldBill = (bill, includeImage = false) => ({
+  id: bill._id.toString(),
+  customerName: bill.customerName,
+  customerEmail: bill.customerEmail,
+  shopName: bill.shopName,
+  productName: bill.productName,
+  purchaseDate: bill.purchaseDate,
+  serialNumber: bill.serialNumber,
+  price: bill.price,
+  warrantyDuration: bill.warrantyDuration,
+  status: bill.status,
+  createdAt: bill.createdAt?.toISOString(),
+  ...(includeImage ? { billImageDataUrl: bill.billImageDataUrl } : {}),
+})
+
 const invalidRequest = (response, message, status = 400, code) =>
   response.status(status).json({
     error: message,
@@ -121,6 +172,32 @@ const isValidDate = (value) => {
   }
   const date = new Date(`${value}T00:00:00.000Z`)
   return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value
+}
+
+const requireActiveSeller = async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    invalidRequest(response, 'Sign in to view seller bill approvals.', 401)
+    return null
+  }
+
+  let seller = await User.findOne({
+    clerkUserId: userId,
+    role: 'seller',
+  })
+  if (!seller) {
+    invalidRequest(response, 'No seller profile is linked to this account.', 404)
+    return null
+  }
+  seller = await activatePendingSeller(
+    seller,
+    autoActivateSellersForDevelopment,
+  )
+  if (seller.status !== 'active') {
+    invalidRequest(response, 'The seller account is awaiting verification.', 403)
+    return null
+  }
+  return seller
 }
 
 app.get('/api/health', (_request, response) => {
@@ -234,12 +311,154 @@ app.get('/api/seller/dashboard', async (request, response) => {
     )
   }
 
-  const receipts = await Receipt.find({ sellerId: seller._id }).sort({
+  const [receipts, oldBills] = await Promise.all([
+    Receipt.find({ sellerId: seller._id }).sort({ createdAt: -1 }),
+    OldBill.find({ sellerId: seller._id }).sort({ createdAt: -1 }),
+  ])
+  return response.json({
+    receipts: receipts.map((receipt) => serializeReceipt(receipt)),
+    oldBills: oldBills.map((bill) => serializeOldBill(bill)),
+  })
+})
+
+app.post('/api/old-bills', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to send an old bill for review.', 401)
+  }
+
+  const customer = await User.findOne({
+    clerkUserId: userId,
+    role: 'customer',
+    status: 'active',
+  })
+  if (!customer) {
+    return invalidRequest(
+      response,
+      'An active customer account is required to send an old bill.',
+      403,
+    )
+  }
+
+  const billInput = normalizeOldBillInput(request.body)
+  if (!billInput) {
+    return invalidRequest(
+      response,
+      'Complete the bill details, confirm consent, and upload a supported image under 5 MB.',
+    )
+  }
+
+  const sellerId = request.body?.sellerId
+  if (!mongoose.isValidObjectId(sellerId)) {
+    return invalidRequest(response, 'Choose a seller to send this bill to.')
+  }
+  const seller = await User.findOne({
+    _id: sellerId,
+    role: 'seller',
+    status: 'active',
+  })
+  if (!seller) {
+    return invalidRequest(response, 'The selected seller is not available.', 404)
+  }
+
+  const bill = await OldBill.create({
+    ...billInput,
+    customerId: customer._id,
+    sellerId: seller._id,
+    customerName: customer.fullName,
+    customerEmail: customer.emailAddress,
+    consentedAt: new Date(),
+  })
+  return response.status(201).json({ bill: serializeOldBill(bill) })
+})
+
+app.get('/api/sellers', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to choose a seller.', 401)
+  }
+  const customer = await User.exists({
+    clerkUserId: userId,
+    role: 'customer',
+    status: 'active',
+  })
+  if (!customer) {
+    return invalidRequest(
+      response,
+      'An active customer account is required to choose a seller.',
+      403,
+    )
+  }
+
+  const sellers = await User.find({
+    role: 'seller',
+    status: 'active',
+  })
+    .select('shopName fullName')
+    .sort({ shopName: 1, fullName: 1 })
+  return response.json({
+    sellers: sellers.map((seller) => ({
+      id: seller._id.toString(),
+      shopName: seller.shopName || seller.fullName,
+    })),
+  })
+})
+
+app.get('/api/seller/old-bills', async (request, response) => {
+  const seller = await requireActiveSeller(request, response)
+  if (!seller) {
+    return
+  }
+
+  const bills = await OldBill.find({ sellerId: seller._id }).sort({
     createdAt: -1,
   })
   return response.json({
-    receipts: receipts.map((receipt) => serializeReceipt(receipt)),
+    bills: bills.map((bill) => serializeOldBill(bill)),
   })
+})
+
+app.get('/api/seller/old-bills/:billId', async (request, response) => {
+  const seller = await requireActiveSeller(request, response)
+  if (!seller) {
+    return
+  }
+  if (!mongoose.isValidObjectId(request.params.billId)) {
+    return invalidRequest(response, 'This old bill could not be found.', 404)
+  }
+
+  const bill = await OldBill.findOne({
+    _id: request.params.billId,
+    sellerId: seller._id,
+  })
+  if (!bill) {
+    return invalidRequest(response, 'This old bill could not be found.', 404)
+  }
+  return response.json({ bill: serializeOldBill(bill, true) })
+})
+
+app.patch('/api/seller/old-bills/:billId', async (request, response) => {
+  const seller = await requireActiveSeller(request, response)
+  if (!seller) {
+    return
+  }
+  if (!mongoose.isValidObjectId(request.params.billId)) {
+    return invalidRequest(response, 'This old bill could not be found.', 404)
+  }
+  const { status } = request.body || {}
+  if (!['Approved', 'Rejected'].includes(status)) {
+    return invalidRequest(response, 'Choose Approved or Rejected.')
+  }
+
+  const bill = await OldBill.findOneAndUpdate(
+    { _id: request.params.billId, sellerId: seller._id },
+    { status },
+    { new: true, runValidators: true },
+  )
+  if (!bill) {
+    return invalidRequest(response, 'This old bill could not be found.', 404)
+  }
+  return response.json({ bill: serializeOldBill(bill, true) })
 })
 
 app.post('/api/receipts', async (request, response) => {

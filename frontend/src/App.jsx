@@ -85,7 +85,7 @@ function App() {
           />
           <Route path="/seller/bills" element={<SellerOldBillsPage />} />
           <Route
-            path="/seller/bills/:customerId"
+            path="/seller/bills/:billId"
             element={<SellerOldBillReviewPage />}
           />
         </Route>

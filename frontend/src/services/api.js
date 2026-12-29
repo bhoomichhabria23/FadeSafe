@@ -60,6 +60,26 @@ const requestApi = async (path, body, method = 'POST', authToken, signal) => {
     ...(signal ? { signal } : {}),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+  const contentType = response.headers?.get?.('content-type') || ''
+  if (contentType && !contentType.toLowerCase().includes('json')) {
+    if (response.status === 404) {
+      throw new Error(
+        `The API endpoint ${path} was not found. Restart the backend so its routes reload.`,
+      )
+    }
+    if (response.ok) {
+      const responseText = await response.text()
+      throw new Error(
+        responseText
+          ? 'The server returned an invalid response. Please try again.'
+          : 'The server returned an empty response. Please try again.',
+      )
+    }
+    throw new Error(
+      `The API returned a non-JSON response (${response.status}). Check the backend URL and try again.`,
+    )
+  }
+
   const responseText = await response.text()
   let payload
   try {
@@ -88,13 +108,12 @@ const readImageAsDataUrl = (imageFile) =>
     const fileReader = new FileReader()
     fileReader.onload = () => resolve(fileReader.result)
     fileReader.onerror = () =>
-      reject(new Error('The stamp image could not be read.'))
+      reject(new Error('The image could not be read.'))
     fileReader.readAsDataURL(imageFile)
   })
 
 const registeredUsersStorageKey = 'fadesafe_registered_users'
 const receiptsStorageKey = 'fadesafe_receipts'
-const oldBillsStorageKey = 'fadesafe_old_bills'
 const complaintsStorageKey = 'fadesafe_complaints'
 
 const loadRegisteredUsers = () => {
@@ -114,15 +133,6 @@ const loadMockReceipts = () => {
   }
   const savedReceipts = browserStorage.getItem(receiptsStorageKey)
   return savedReceipts ? JSON.parse(savedReceipts) : []
-}
-
-const loadMockOldBills = () => {
-  const browserStorage = getBrowserStorage()
-  if (!browserStorage) {
-    return []
-  }
-  const savedBills = browserStorage.getItem(oldBillsStorageKey)
-  return savedBills ? JSON.parse(savedBills) : []
 }
 
 const loadMockComplaints = () => {
@@ -254,39 +264,6 @@ export function getMockReceiptByToken(receiptToken) {
   )
 }
 
-export async function saveMockOldBill(oldBillDetails) {
-  const browserStorage = getBrowserStorage()
-  const savedBills = loadMockOldBills()
-  const billImageDataUrl = await readImageAsDataUrl(
-    oldBillDetails.billImage,
-  )
-  const nextBill = {
-    ...oldBillDetails,
-    customerEmail: oldBillDetails.customerEmail.trim().toLowerCase(),
-    billImageDataUrl,
-    status: 'Pending review',
-  }
-  savedBills.push(nextBill)
-  if (browserStorage) {
-    browserStorage.setItem(
-      oldBillsStorageKey,
-      JSON.stringify(savedBills),
-    )
-  }
-  return nextBill
-}
-
-export function getMockOldBills() {
-  return loadMockOldBills()
-}
-
-export function getMockOldBillByCustomerEmail(customerEmail) {
-  const normalizedEmail = customerEmail.trim().toLowerCase()
-  return loadMockOldBills().find(
-    (bill) => bill.customerEmail === normalizedEmail,
-  )
-}
-
 export function saveMockComplaint(complaintDetails) {
   const browserStorage = getBrowserStorage()
   const savedComplaints = loadMockComplaints()
@@ -347,25 +324,6 @@ export function updateMockComplaintStatus(complaintId, status) {
     )
   }
   return savedComplaints[complaintIndex]
-}
-
-export function updateMockOldBillStatus(customerEmail, status) {
-  const browserStorage = getBrowserStorage()
-  const savedBills = loadMockOldBills()
-  const normalizedEmail = customerEmail.trim().toLowerCase()
-  const billIndex = savedBills.findIndex(
-    (bill) => bill.customerEmail === normalizedEmail,
-  )
-  if (billIndex >= 0) {
-    savedBills[billIndex].status = status
-  }
-  if (browserStorage) {
-    browserStorage.setItem(
-      oldBillsStorageKey,
-      JSON.stringify(savedBills),
-    )
-  }
-  return savedBills[billIndex]
 }
 
 export function registerMockUser({
@@ -472,6 +430,54 @@ export async function completeShopOwnerSignup({
 
 export async function createReceipt(receiptDetails) {
   return requestApi('/receipts', receiptDetails)
+}
+
+export async function createOldBill(oldBillDetails) {
+  const { billImage, ...details } = oldBillDetails
+  const billImageDataUrl = await readImageAsDataUrl(billImage)
+  return requestApi('/old-bills', { ...details, billImageDataUrl })
+}
+
+export async function getAvailableSellers(signal) {
+  const { sellers } = await requestApi(
+    '/sellers',
+    undefined,
+    'GET',
+    undefined,
+    signal,
+  )
+  return sellers
+}
+
+export async function getSellerOldBills(signal) {
+  const { bills } = await requestApi(
+    '/seller/old-bills',
+    undefined,
+    'GET',
+    undefined,
+    signal,
+  )
+  return bills
+}
+
+export async function getSellerOldBill(billId, signal) {
+  const { bill } = await requestApi(
+    `/seller/old-bills/${encodeURIComponent(billId)}`,
+    undefined,
+    'GET',
+    undefined,
+    signal,
+  )
+  return bill
+}
+
+export async function updateSellerOldBillStatus(billId, status) {
+  const { bill } = await requestApi(
+    `/seller/old-bills/${encodeURIComponent(billId)}`,
+    { status },
+    'PATCH',
+  )
+  return bill
 }
 
 export async function generateComplaintDraft({ productName, issueType }) {

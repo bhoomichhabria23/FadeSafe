@@ -187,17 +187,28 @@ export function CustomerComplaintPage() {
     setIsSubmitting(true)
     setSubmitted(false)
     const complaintId = `C-${Date.now().toString().slice(-4)}`
-    await saveMockComplaint({
-      complaintId,
-      customerEmail: currentUser?.emailAddress || '',
-      customerName: currentUser?.fullName || 'Customer',
-      receiptId,
-      issueType,
-      description,
-      photos,
-    })
-    setIsSubmitting(false)
-    setSubmitted(true)
+    try {
+      await saveMockComplaint({
+        complaintId,
+        customerEmail: currentUser?.emailAddress || '',
+        customerName: currentUser?.fullName || 'Customer',
+        receiptId,
+        issueType,
+        description,
+        photos,
+      })
+      setSubmitted(true)
+    } catch (error) {
+      setFormError(
+        error?.name === 'QuotaExceededError'
+          ? 'Browser storage is full. Free up storage, then try again.'
+          : `Could not save your complaint: ${
+              error instanceof Error ? error.message : 'Unexpected storage error.'
+            }`,
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (

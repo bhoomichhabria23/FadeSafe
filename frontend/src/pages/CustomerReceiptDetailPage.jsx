@@ -68,14 +68,18 @@ export function CustomerReceiptDetailPage() {
             {isLoading ? 'Loading receipt...' : 'Receipt unavailable'}
           </h1>
           <p className="mt-3 text-sm leading-6 text-[#68786F]">
-            {loadError || 'This receipt could not be found.'}
+            {isLoading
+              ? 'Please wait while we load this receipt.'
+              : loadError || 'This receipt could not be found.'}
           </p>
-          <Link
-            to="/customer/receipts"
-            className="mt-6 inline-flex h-12 items-center rounded-xl bg-[#103D32] px-5 text-sm font-bold text-white"
-          >
-            Back to receipts
-          </Link>
+          {!isLoading ? (
+            <Link
+              to="/customer/receipts"
+              className="mt-6 inline-flex h-12 items-center rounded-xl bg-[#103D32] px-5 text-sm font-bold text-white"
+            >
+              Back to receipts
+            </Link>
+          ) : null}
         </main>
       </div>
     )

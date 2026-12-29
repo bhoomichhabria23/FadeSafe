@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   CalendarDays,
@@ -13,23 +13,61 @@ import {
 import { Link, useParams } from 'react-router-dom'
 import { SellerHeader } from '../components/SellerHeader.jsx'
 import {
-  getMockOldBillByCustomerEmail,
-  updateMockOldBillStatus,
+  getSellerOldBill,
+  updateSellerOldBillStatus,
 } from '../services/api.js'
 
 export function SellerOldBillReviewPage() {
-  const { customerId } = useParams()
+  const { billId } = useParams()
   const [notice, setNotice] = useState('')
-  const customerIdentifier = decodeURIComponent(customerId || '')
-  const oldBill = getMockOldBillByCustomerEmail(customerIdentifier)
-  const [decision, setDecision] = useState(
-    oldBill?.status || 'Pending review',
-  )
+  const [oldBill, setOldBill] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isUpdating, setIsUpdating] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
 
-  const handleDecision = (nextDecision) => {
-    updateMockOldBillStatus(customerIdentifier, nextDecision)
-    setDecision(nextDecision)
+  useEffect(() => {
+    let isCurrent = true
+    const abortController = new AbortController()
+
+    getSellerOldBill(billId, abortController.signal)
+      .then((bill) => {
+        if (isCurrent) {
+          setOldBill(bill)
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setLoadError(error.message)
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      isCurrent = false
+      abortController.abort()
+    }
+  }, [billId])
+
+  const handleDecision = async (nextDecision) => {
+    setIsUpdating(true)
+    setActionError('')
     setNotice('')
+    try {
+      const updatedBill = await updateSellerOldBillStatus(
+        billId,
+        nextDecision,
+      )
+      setOldBill(updatedBill)
+    } catch (error) {
+      setActionError(error.message)
+    } finally {
+      setIsUpdating(false)
+    }
   }
 
   const handleClarification = () => {
@@ -66,14 +104,25 @@ export function SellerOldBillReviewPage() {
             </div>
             <div>
               <p className="text-sm font-bold text-[#26352F]">
-                Customer ID
+                Customer
               </p>
               <p className="mt-1 max-w-[260px] truncate text-xs text-[#68786F]">
-                {customerIdentifier}
+                {oldBill?.customerName || 'Loading…'}
               </p>
             </div>
           </div>
         </div>
+
+        {isLoading ? (
+          <p role="status" className="mt-6 text-sm text-[#68786F]">
+            Loading bill details…
+          </p>
+        ) : null}
+        {loadError ? (
+          <p role="alert" className="mt-6 text-sm text-[#A33E38]">
+            Could not load this bill: {loadError}
+          </p>
+        ) : null}
 
         <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.72fr)]">
           <section className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.08)]">
@@ -111,7 +160,9 @@ export function SellerOldBillReviewPage() {
                     Bill image not available
                   </p>
                   <p className="mt-2 text-sm text-[#68786F]">
-                    The uploaded bill will appear here after it is saved.
+                    {isLoading
+                      ? 'Loading the uploaded bill…'
+                      : 'The uploaded bill image is unavailable.'}
                   </p>
                 </div>
               )}
@@ -130,7 +181,10 @@ export function SellerOldBillReviewPage() {
                 />
               </div>
               <dl className="mt-5 space-y-4">
-                <DetailRow label="Customer ID" value={customerIdentifier} />
+                <DetailRow
+                  label="Customer email"
+                  value={oldBill?.customerEmail || 'Not available'}
+                />
                 <DetailRow label="Shop name" value={oldBill?.shopName || 'Not available'} />
                 <DetailRow label="Product name" value={oldBill?.productName || 'Not available'} />
                 <DetailRow label="Bill / serial number" value={oldBill?.serialNumber || 'Not available'} />
@@ -150,7 +204,7 @@ export function SellerOldBillReviewPage() {
                     Verification status
                   </p>
                   <p className="mt-1 text-sm text-[#68786F]">
-                    {decision}
+                    {oldBill?.status || 'Pending review'}
                   </p>
                 </div>
               </div>
@@ -162,24 +216,27 @@ export function SellerOldBillReviewPage() {
                 <div className="mt-4 space-y-3">
                   <button
                     type="button"
-                    onClick={() => handleDecision('Bill approved')}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16866A] px-5 text-sm font-bold text-white transition hover:bg-[#103D32]"
+                    disabled={isLoading || isUpdating || !oldBill}
+                    onClick={() => handleDecision('Approved')}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16866A] px-5 text-sm font-bold text-white transition hover:bg-[#103D32] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Check className="h-5 w-5" aria-hidden="true" />
-                    Approve bill
+                    {isUpdating ? 'Saving…' : 'Approve bill'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDecision('Bill rejected')}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#C95D57] bg-white px-5 text-sm font-bold text-[#A33E38] transition hover:bg-[#FFF8F7]"
+                    disabled={isLoading || isUpdating || !oldBill}
+                    onClick={() => handleDecision('Rejected')}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#C95D57] bg-white px-5 text-sm font-bold text-[#A33E38] transition hover:bg-[#FFF8F7] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <X className="h-5 w-5" aria-hidden="true" />
                     Reject bill
                   </button>
                   <button
                     type="button"
+                    disabled={isLoading || isUpdating || !oldBill}
                     onClick={handleClarification}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#D8E1DC] bg-white px-5 text-sm font-bold text-[#46574F] transition hover:border-[#16866A]"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#D8E1DC] bg-white px-5 text-sm font-bold text-[#46574F] transition hover:border-[#16866A] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <MessageCircle
                       className="h-5 w-5"
@@ -191,6 +248,11 @@ export function SellerOldBillReviewPage() {
                 {notice ? (
                   <p role="status" className="mt-3 text-sm text-[#16866A]">
                     {notice}
+                  </p>
+                ) : null}
+                {actionError ? (
+                  <p role="alert" className="mt-3 text-sm text-[#A33E38]">
+                    Could not update this bill: {actionError}
                   </p>
                 ) : null}
               </div>

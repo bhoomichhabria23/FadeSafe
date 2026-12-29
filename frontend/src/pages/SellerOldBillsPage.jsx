@@ -1,18 +1,51 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ChevronDown,
   Search,
   SlidersHorizontal,
 } from 'lucide-react'
 import { SellerHeader } from '../components/SellerHeader.jsx'
-import { getMockOldBills } from '../services/api.js'
+import { getSellerOldBills } from '../services/api.js'
 import { useNavigate } from 'react-router-dom'
 
 export function SellerOldBillsPage() {
   const navigate = useNavigate()
+  const [oldBills, setOldBills] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All statuses')
-  const oldBills = getMockOldBills()
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    let isCurrent = true
+    const abortController = new AbortController()
+
+    getSellerOldBills(abortController.signal)
+      .then((bills) => {
+        if (!Array.isArray(bills)) {
+          throw new Error('The old bill response was invalid.')
+        }
+        if (isCurrent) {
+          setOldBills(bills)
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setLoadError(error.message)
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      isCurrent = false
+      abortController.abort()
+    }
+  }, [])
+
   const filteredBills = oldBills.filter((bill) =>
     bill.customerEmail
       .toLowerCase()
@@ -22,8 +55,8 @@ export function SellerOldBillsPage() {
     bill.status === statusFilter,
   )
 
-  const openCustomer = (customerId) => {
-    navigate(`/seller/bills/${encodeURIComponent(customerId)}`)
+  const openBill = (billId) => {
+    navigate(`/seller/bills/${encodeURIComponent(billId)}`)
   }
 
   return (
@@ -83,13 +116,21 @@ export function SellerOldBillsPage() {
           </div>
 
           <div className="mt-6">
-            {filteredBills.length > 0 ? (
+            {isLoading ? (
+              <p role="status" className="py-8 text-center text-sm text-[#68786F]">
+                Loading old bill approvals…
+              </p>
+            ) : loadError ? (
+              <p role="alert" className="py-8 text-center text-sm text-[#A33E38]">
+                Could not load old bill approvals: {loadError}
+              </p>
+            ) : filteredBills.length > 0 ? (
               <div className="divide-y divide-[#EDF1EE] rounded-xl border border-[#D8E1DC]">
                 {filteredBills.map((bill) => (
                   <button
-                    key={bill.customerEmail}
+                    key={bill.id}
                     type="button"
-                    onClick={() => openCustomer(bill.customerEmail)}
+                    onClick={() => openBill(bill.id)}
                     className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition hover:bg-[#F7FAF7]"
                   >
                     <div>

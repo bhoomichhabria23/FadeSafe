@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   FileText,
@@ -7,13 +7,9 @@ import {
 } from 'lucide-react'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import { extractBillDetails } from '../services/billOcr.js'
-import {
-  getCurrentUser,
-  saveMockOldBill,
-} from '../services/api.js'
+import { createOldBill, getAvailableSellers } from '../services/api.js'
 
 export function CustomerUploadOldBillPage() {
-  const currentUser = getCurrentUser()
   const [billImage, setBillImage] = useState(null)
   const [billDetails, setBillDetails] = useState({
     shopName: '',
@@ -24,13 +20,48 @@ export function CustomerUploadOldBillPage() {
     warrantyDuration: '',
   })
   const [hasConsent, setHasConsent] = useState(false)
+  const [availableSellers, setAvailableSellers] = useState([])
+  const [selectedSellerId, setSelectedSellerId] = useState('')
+  const [isLoadingSellers, setIsLoadingSellers] = useState(true)
+  const [sellerLoadError, setSellerLoadError] = useState('')
   const [formErrors, setFormErrors] = useState({})
   const [isSaving, setIsSaving] = useState(false)
   const [isReadingBill, setIsReadingBill] = useState(false)
   const [ocrProgress, setOcrProgress] = useState(0)
   const [ocrError, setOcrError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [saved, setSaved] = useState(false)
   const ocrRequestId = useRef(0)
+
+  useEffect(() => {
+    let isCurrent = true
+    const abortController = new AbortController()
+
+    getAvailableSellers(abortController.signal)
+      .then((sellers) => {
+        if (!Array.isArray(sellers)) {
+          throw new Error('The seller list response was invalid.')
+        }
+        if (isCurrent) {
+          setAvailableSellers(sellers)
+        }
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setSellerLoadError(error.message)
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsLoadingSellers(false)
+        }
+      })
+
+    return () => {
+      isCurrent = false
+      abortController.abort()
+    }
+  }, [])
 
   const billPreviewUrl = useMemo(
     () =>
@@ -50,6 +81,7 @@ export function CustomerUploadOldBillPage() {
       ...currentErrors,
       [field]: '',
     }))
+    setSaveError('')
     setSaved(false)
   }
 
@@ -68,6 +100,7 @@ export function CustomerUploadOldBillPage() {
     })
     setOcrError('')
     setOcrProgress(0)
+    setSaveError('')
     setFormErrors((currentErrors) => ({
       ...currentErrors,
       billImage: '',
@@ -127,6 +160,9 @@ export function CustomerUploadOldBillPage() {
     if (!billDetails.warrantyDuration.trim()) {
       nextErrors.warrantyDuration = 'Enter the warranty duration.'
     }
+    if (!selectedSellerId) {
+      nextErrors.sellerId = 'Choose a seller to send this bill to.'
+    }
     if (!hasConsent) {
       nextErrors.consent =
         'Confirm that the details are correct before saving.'
@@ -141,15 +177,25 @@ export function CustomerUploadOldBillPage() {
       return
     }
     setIsSaving(true)
+    setSaveError('')
     setSaved(false)
-    await saveMockOldBill({
-      customerEmail: currentUser?.emailAddress || '',
-      customerName: currentUser?.fullName || 'Customer',
-      billImage,
-      ...billDetails,
-    })
-    setIsSaving(false)
-    setSaved(true)
+    try {
+      await createOldBill({
+        billImage,
+        hasConsent,
+        sellerId: selectedSellerId,
+        ...billDetails,
+      })
+      setSaved(true)
+    } catch (error) {
+      setSaveError(
+        `Could not save your bill: ${
+          error instanceof Error ? error.message : 'Unexpected server error.'
+        }`,
+      )
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -162,7 +208,7 @@ export function CustomerUploadOldBillPage() {
           </h1>
           <p className="mt-3 text-sm leading-6 text-[#68786F]">
             Upload a photo, check the details, then save and send it to the
-            shop.
+            seller you select below.
           </p>
         </div>
 
@@ -321,6 +367,57 @@ export function CustomerUploadOldBillPage() {
               />
             </div>
 
+            <div className="mt-5">
+              <label
+                htmlFor="bill-seller"
+                className="mb-2 block text-sm font-semibold text-[#26352F]"
+              >
+                Send to seller
+              </label>
+              <select
+                id="bill-seller"
+                value={selectedSellerId}
+                onChange={(event) => {
+                  setSelectedSellerId(event.target.value)
+                  setFormErrors((currentErrors) => ({
+                    ...currentErrors,
+                    sellerId: '',
+                  }))
+                  setSaveError('')
+                }}
+                disabled={isLoadingSellers || availableSellers.length === 0}
+                aria-invalid={Boolean(formErrors.sellerId)}
+                className={`h-12 w-full rounded-xl border bg-white px-4 text-sm text-[#26352F] disabled:cursor-not-allowed disabled:bg-[#F7FAF7] ${
+                  formErrors.sellerId
+                    ? 'border-[#C95D57]'
+                    : 'border-[#D8E1DC]'
+                }`}
+              >
+                <option value="">
+                  {isLoadingSellers
+                    ? 'Loading sellers…'
+                    : availableSellers.length === 0
+                      ? 'No active sellers available'
+                      : 'Choose a seller'}
+                </option>
+                {availableSellers.map((seller) => (
+                  <option key={seller.id} value={seller.id}>
+                    {seller.shopName}
+                  </option>
+                ))}
+              </select>
+              {sellerLoadError ? (
+                <p role="alert" className="mt-2 text-sm text-[#A33E38]">
+                  Could not load sellers: {sellerLoadError}
+                </p>
+              ) : null}
+              {formErrors.sellerId ? (
+                <p role="alert" className="mt-2 text-sm text-[#A33E38]">
+                  {formErrors.sellerId}
+                </p>
+              ) : null}
+            </div>
+
             <label className="mt-6 flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#46574F]">
               <input
                 type="checkbox"
@@ -345,6 +442,12 @@ export function CustomerUploadOldBillPage() {
               </p>
             ) : null}
 
+            {saveError ? (
+              <p role="alert" className="mt-4 text-sm text-[#A33E38]">
+                {saveError}
+              </p>
+            ) : null}
+
             {saved ? (
               <div
                 role="status"
@@ -360,7 +463,12 @@ export function CustomerUploadOldBillPage() {
 
             <button
               type="submit"
-              disabled={isSaving || isReadingBill}
+              disabled={
+                isSaving ||
+                isReadingBill ||
+                isLoadingSellers ||
+                availableSellers.length === 0
+              }
               className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#103D32] px-5 text-sm font-bold text-white transition hover:bg-[#0C3128] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSaving ? (

@@ -20,7 +20,6 @@ import {
   getCurrentUser,
   getCustomerMockComplaints,
   getMockComplaints,
-  getMockOldBills,
   getSellerDashboard,
 } from '../services/api.js'
 import { buildSellerDashboardData } from '../services/sellerDashboard.js'
@@ -354,15 +353,15 @@ export function SellerDashboard() {
           }
           return getSellerDashboard(token, abortController.signal)
         })()
-        const { receipts } = await Promise.race([request, timeout])
-        if (!Array.isArray(receipts)) {
+        const { receipts, oldBills } = await Promise.race([request, timeout])
+        if (!Array.isArray(receipts) || !Array.isArray(oldBills)) {
           throw new Error('The seller dashboard response was invalid.')
         }
         if (isCurrent) {
           setDashboardRecords({
             receipts,
             complaints: getMockComplaints(),
-            oldBills: getMockOldBills(),
+            oldBills,
           })
         }
       } catch (error) {
