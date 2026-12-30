@@ -1,10 +1,12 @@
 import {
   BadgeCheck,
   FileText,
+  Home,
   MessageCircleQuestion,
   QrCode,
   ShieldCheck,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 export function AuthLayout({ children, headline, formWidth = '470px' }) {
   return (
@@ -25,15 +27,24 @@ export function AuthLayout({ children, headline, formWidth = '470px' }) {
 function BrandPanel({ headline }) {
   return (
     <aside className="relative h-auto overflow-hidden bg-[#103D32] px-6 py-10 text-white sm:px-10 lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-[55vw] lg:min-h-screen lg:flex lg:flex-col lg:justify-center lg:px-[7vw] lg:py-14">
+      <Link
+        to="/"
+        className="absolute left-6 top-8 z-20 inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white transition hover:bg-white/20 sm:left-10 lg:left-[7vw] lg:top-10"
+      >
+        <Home className="h-4 w-4" aria-hidden="true" />
+        Home
+      </Link>
       <div className="absolute -left-24 top-20 h-72 w-72 rounded-full bg-[#16866A]/25 blur-3xl" />
       <div className="absolute -right-28 bottom-12 h-80 w-80 rounded-full bg-[#DDF3E9]/10 blur-3xl" />
 
       <div className="relative z-10">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DDF3E9] text-[#103D32] shadow-[0_8px_24px_rgba(0,0,0,0.16)]">
-            <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DDF3E9] text-[#103D32] shadow-[0_8px_24px_rgba(0,0,0,0.16)]">
+              <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <span className="text-xl font-bold tracking-tight">FadeSafe</span>
           </div>
-          <span className="text-xl font-bold tracking-tight">FadeSafe</span>
         </div>
 
         <div className="mt-8 max-w-xl lg:mt-12">

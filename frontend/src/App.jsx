@@ -24,11 +24,13 @@ import { SellerOldBillReviewPage } from './pages/SellerOldBillReviewPage.jsx'
 import { SellerReceiptPage } from './pages/SellerReceiptPage.jsx'
 import { SignupPage } from './pages/SignupPage.jsx'
 import { PublicReceiptPage } from './pages/PublicReceiptPage.jsx'
+import { LandingPage } from './pages/LandingPage.jsx'
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route

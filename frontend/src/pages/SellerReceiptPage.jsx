@@ -14,7 +14,6 @@ import { SellerHeader } from '../components/SellerHeader.jsx'
 import {
   createReceipt,
   getCurrentUser,
-  saveMockReceipt,
 } from '../services/api.js'
 import { calculateWarrantyEndDate } from '../services/receiptDates.js'
 

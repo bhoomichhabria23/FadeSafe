@@ -3,6 +3,7 @@ import { useAuth, useClerk, useSignUp } from '@clerk/react'
 import {
   Check,
   Clock3,
+  Home,
   LoaderCircle,
   Mail,
   Phone,
@@ -11,7 +12,7 @@ import {
   Upload,
   UserRound,
 } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout.jsx'
 import { FormField } from '../components/FormField.jsx'
 import { OtpVerification } from '../components/OtpVerification.jsx'
@@ -41,6 +42,7 @@ const throwClerkError = (error, fallbackMessage) => {
 
 export function SignupPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { signUp } = useSignUp()
   const { signOut } = useClerk()
   const { getToken, isLoaded, isSignedIn } = useAuth()
@@ -48,7 +50,13 @@ export function SignupPage() {
   const [isCheckingSession, setIsCheckingSession] = useState(true)
   const [fullName, setFullName] = useState('')
   const [emailAddress, setEmailAddress] = useState('')
-  const [accountType, setAccountType] = useState('')
+  const [accountType, setAccountType] = useState(
+    location.state?.accountType === 'shopOwner'
+      ? 'shopOwner'
+      : location.state?.accountType === 'customer'
+        ? 'customer'
+        : '',
+  )
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [otp, setOtp] = useState('')
   const [formErrors, setFormErrors] = useState({})
@@ -542,7 +550,7 @@ function SignupOnboardingLayout({ children }) {
   return (
     <main className="min-h-screen bg-[#F7FAF7]">
       <header className="border-b border-[#D8E1DC] bg-white">
-        <div className="mx-auto flex h-20 w-full max-w-[1440px] items-center px-5 sm:px-8 lg:px-12">
+        <div className="mx-auto flex h-20 w-full max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#103D32] text-[#DDF3E9]">
               <ShieldCheck className="h-6 w-6" aria-hidden="true" />
@@ -551,6 +559,13 @@ function SignupOnboardingLayout({ children }) {
               FadeSafe
             </span>
           </div>
+          <Link
+            to="/"
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#D8E1DC] bg-white px-4 text-sm font-bold text-[#103D32] transition hover:bg-[#E5F1E9]"
+          >
+            <Home className="h-4 w-4" aria-hidden="true" />
+            Home
+          </Link>
         </div>
       </header>
       <section className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-[1180px] items-center px-5 py-10 sm:px-8 lg:px-12">
