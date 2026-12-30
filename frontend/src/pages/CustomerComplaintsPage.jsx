@@ -3,36 +3,31 @@ import { Link } from 'react-router-dom'
 import { MessageCircle, ReceiptText } from 'lucide-react'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import {
-  getCurrentUser,
-  getCustomerMockComplaints,
+  getCustomerComplaints,
 } from '../services/api.js'
+import { formatComplaintSubmittedDate } from '../services/complaintPageUtils.js'
 
 export function CustomerComplaintsPage() {
-  const currentUser = getCurrentUser()
-  const emailAddress = currentUser?.emailAddress || ''
-  const [complaints, setComplaints] = useState(() =>
-    getCustomerMockComplaints(emailAddress),
-  )
+  const [complaints, setComplaints] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
-    const refreshComplaints = (event) => {
-      if (
-        event?.type === 'focus' ||
-        !event ||
-        event.key === 'fadesafe_complaints' ||
-        event.key === null
-      ) {
-        setComplaints(getCustomerMockComplaints(emailAddress))
-      }
-    }
-
-    globalThis.addEventListener('storage', refreshComplaints)
-    globalThis.addEventListener('focus', refreshComplaints)
-    return () => {
-      globalThis.removeEventListener('storage', refreshComplaints)
-      globalThis.removeEventListener('focus', refreshComplaints)
-    }
-  }, [emailAddress])
+    const controller = new AbortController()
+    getCustomerComplaints(controller.signal)
+      .then(setComplaints)
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          setLoadError(error.message)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoading(false)
+        }
+      })
+    return () => controller.abort()
+  }, [])
 
   return (
     <div className="min-h-screen bg-[#F7FAF7]">
@@ -59,8 +54,18 @@ export function CustomerComplaintsPage() {
           </Link>
         </div>
 
+        {loadError ? (
+          <p role="alert" className="mt-6 text-sm font-semibold text-[#A33E38]">
+            Could not load your complaints: {loadError}
+          </p>
+        ) : null}
+
         <section className="mt-8 space-y-4">
-          {complaints.length > 0 ? (
+          {isLoading ? (
+            <p role="status" className="text-sm font-semibold text-[#68786F]">
+              Loading your complaints...
+            </p>
+          ) : complaints.length > 0 ? (
             complaints.map((complaint) => (
               <article
                 key={complaint.complaintId}
@@ -76,6 +81,7 @@ export function CustomerComplaintsPage() {
                         {complaint.issueType || 'Warranty complaint'}
                       </h2>
                       <p className="mt-1 text-sm text-[#68786F]">
+                        {complaint.purchaseDetails?.productName || 'Purchase'} ·{' '}
                         {complaint.receiptId} · {complaint.complaintId}
                       </p>
                     </div>
@@ -86,8 +92,20 @@ export function CustomerComplaintsPage() {
                 <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-[#46574F]">
                   {complaint.description}
                 </p>
+                {complaint.latestMessage?.sender === 'seller' ? (
+                  <div className="mt-4 rounded-xl bg-[#F2FAF6] p-4">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#16866A]">
+                      Reply from {complaint.latestMessage.senderName}
+                    </p>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#46574F]">
+                      {complaint.latestMessage.text}
+                    </p>
+                  </div>
+                ) : null}
                 <p className="mt-4 text-xs font-semibold text-[#68786F]">
-                  Submitted {formatComplaintDate(complaint.createdAt)}
+                  Submitted {formatComplaintSubmittedDate(
+                    complaint.createdAt || complaint.submittedAt,
+                  )}
                 </p>
               </article>
             ))
@@ -132,19 +150,4 @@ function ComplaintStatus({ status }) {
       {currentStatus}
     </span>
   )
-}
-
-function formatComplaintDate(value) {
-  if (!value) {
-    return 'date unavailable'
-  }
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) {
-    return 'date unavailable'
-  }
-  return date.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
 }

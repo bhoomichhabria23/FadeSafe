@@ -97,16 +97,16 @@ function ReceiptSample() {
 
         <div className="mt-5 border-t border-dashed border-[#CEDAD4] pt-4">
           <p className="text-xs font-semibold text-[#68786F]">
-            Warranty reminder timeline
+            Warranty status tracking
           </p>
           <div className="mt-3 grid grid-cols-3 gap-2">
-            {['30 days', '7 days', '1 day'].map((label, index) => (
+            {[
+              { label: 'Active', color: 'bg-[#16866A]' },
+              { label: 'Expiring', color: 'bg-[#E3A431]' },
+              { label: 'Expired', color: 'bg-[#AAB6AF]' },
+            ].map(({ label, color }) => (
               <div key={label} className="relative">
-                <div
-                  className={`h-2 rounded-full ${
-                    index === 0 ? 'bg-[#16866A]' : 'bg-[#D8E1DC]'
-                  }`}
-                />
+                <div className={`h-2 rounded-full ${color}`} />
                 <p className="mt-2 text-center text-[0.68rem] font-semibold text-[#68786F]">
                   {label}
                 </p>

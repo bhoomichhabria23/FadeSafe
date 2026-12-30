@@ -1,25 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   completeShopOwnerSignup,
+  createComplaint,
   createOldBill,
   createReceipt,
   generateComplaintDraft,
+  getCustomerComplaints,
   getCustomerReceipts,
   getCurrentUser,
   getAvailableSellers,
-  getMockComplaintById,
-  getCustomerMockComplaints,
   getReceipt,
+  getSellerComplaint,
+  getSellerComplaints,
   getSellerDashboard,
   getSellerOldBill,
   getSellerOldBills,
   loadCurrentUser,
   logoutMockUser,
   registerUser,
-  saveMockComplaint,
   setAuthTokenProvider,
+  addSellerComplaintReply,
   updateSellerOldBillStatus,
-  updateMockComplaintStatus,
+  updateComplaintStatus,
 } from './api.js'
 
 const demoUser = {
@@ -410,50 +412,95 @@ describe('auth api', () => {
     )
   })
 
-  it('persists seller decisions on complaints', () => {
-    saveMockComplaint({
-      complaintId: 'C-1234',
-      customerEmail: 'customer@example.com',
-      receiptId: 'FS-ABC123',
-      description: 'The product is not working.',
-    })
+  it('creates complaints in the backend with the selected receipt and photos', async () => {
+    setApiResponse({ complaint: { complaintId: 'C-123' } }, true, 201)
 
-    expect(
-      updateMockComplaintStatus('C-1234', 'Complaint accepted'),
-    ).toMatchObject({ status: 'Complaint accepted' })
-    expect(getMockComplaintById('C-1234')).toMatchObject({
-      status: 'Complaint accepted',
-    })
+    await expect(
+      createComplaint({
+        receiptId: 'FS-123',
+        issueType: 'Product not working',
+        description: 'The laptop will not turn on.',
+      }),
+    ).resolves.toEqual({ complaint: { complaintId: 'C-123' } })
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/complaints',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          receiptId: 'FS-123',
+          issueType: 'Product not working',
+          description: 'The laptop will not turn on.',
+          photos: [],
+        }),
+      }),
+    )
   })
 
-  it('lists only the signed-in customer complaints newest first', () => {
-    saveMockComplaint({
-      complaintId: 'C-OLD',
-      customerEmail: 'customer@example.com',
-      receiptId: 'FS-OLD',
-      description: 'Older complaint.',
-      createdAt: '2026-01-01T12:00:00.000Z',
+  it('uploads selected complaint photos as data URLs', async () => {
+    globalThis.FileReader = class {
+      readAsDataURL() {
+        this.result = 'data:image/png;base64,YWJj'
+        this.onload()
+      }
+    }
+    setApiResponse({ complaint: { complaintId: 'C-123' } }, true, 201)
+
+    await createComplaint({
+      receiptId: 'FS-123',
+      issueType: 'Other',
+      description: 'A sufficiently long complaint.',
+      photos: [{ type: 'image/png', size: 3 }],
     })
-    saveMockComplaint({
-      complaintId: 'C-OTHER',
-      customerEmail: 'other@example.com',
-      receiptId: 'FS-OTHER',
-      description: 'Another customer complaint.',
-      createdAt: '2026-02-01T12:00:00.000Z',
-    })
-    saveMockComplaint({
-      complaintId: 'C-NEW',
-      customerEmail: 'CUSTOMER@example.com',
-      receiptId: 'FS-NEW',
-      description: 'Newer complaint.',
-      createdAt: '2026-03-01T12:00:00.000Z',
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/complaints',
+      expect.objectContaining({
+        body: JSON.stringify({
+          receiptId: 'FS-123',
+          issueType: 'Other',
+          description: 'A sufficiently long complaint.',
+          photos: ['data:image/png;base64,YWJj'],
+        }),
+      }),
+    )
+  })
+
+  it('loads server complaints and persists seller replies and status changes', async () => {
+    setApiResponse({ complaints: [{ complaintId: 'C-123' }] })
+    await expect(getCustomerComplaints()).resolves.toEqual([
+      { complaintId: 'C-123' },
+    ])
+
+    setApiResponse({ complaints: [{ complaintId: 'C-123' }] })
+    await expect(getSellerComplaints()).resolves.toEqual([
+      { complaintId: 'C-123' },
+    ])
+
+    setApiResponse({ complaint: { complaintId: 'C-123', messages: [] } })
+    await expect(getSellerComplaint('C-123')).resolves.toMatchObject({
+      complaintId: 'C-123',
     })
 
-    expect(
-      getCustomerMockComplaints('customer@example.com').map(
-        (complaint) => complaint.complaintId,
-      ),
-    ).toEqual(['C-NEW', 'C-OLD'])
+    setApiResponse({ complaint: { complaintId: 'C-123', status: 'Complaint accepted' } })
+    await expect(
+      updateComplaintStatus('C-123', 'Complaint accepted'),
+    ).resolves.toMatchObject({ status: 'Complaint accepted' })
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/seller/complaints/C-123/status',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'Complaint accepted' }),
+      }),
+    )
+
+    setApiResponse({ complaint: { complaintId: 'C-123', messages: [] } })
+    await addSellerComplaintReply('C-123', 'We can help.')
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/seller/complaints/C-123/replies',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ text: 'We can help.' }),
+      }),
+    )
   })
 
   it('creates a profile from the backend after Clerk verification', async () => {

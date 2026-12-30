@@ -10,6 +10,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import { useCustomerReceipts } from '../hooks/useCustomerReceipts.js'
+import { getWarrantyStatus } from '../services/warrantyStatus.js'
 
 export function CustomerWarrantiesPage() {
   const navigate = useNavigate()
@@ -22,28 +23,9 @@ export function CustomerWarrantiesPage() {
   const [activeFilter, setActiveFilter] = useState('All')
   const receipts = savedReceipts || []
 
-  const warrantyStatus = (warrantyEndDate) => {
-    if (!warrantyEndDate) {
-      return 'Active'
-    }
-    const endDate = new Date(`${warrantyEndDate}T00:00:00`)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const daysRemaining = Math.ceil(
-      (endDate.getTime() - today.getTime()) / 86400000,
-    )
-    if (daysRemaining < 0) {
-      return 'Expired'
-    }
-    if (daysRemaining <= 30) {
-      return 'Expiring'
-    }
-    return 'Active'
-  }
-
   const warranties = receipts.map((receipt) => ({
     ...receipt,
-    status: warrantyStatus(receipt.warrantyEndDate),
+    status: getWarrantyStatus(receipt.warrantyEndDate),
   }))
 
   const filteredWarranties =

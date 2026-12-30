@@ -14,6 +14,11 @@ import {
   normalizeOldBillInput,
 } from './oldBillValidation.js'
 import { activatePendingSeller } from './sellerAccounts.js'
+import {
+  complaintStatuses,
+  normalizeComplaintInput,
+  normalizeComplaintReply,
+} from './complaintValidation.js'
 
 const port = Number(process.env.PORT || 5000)
 const mongoUri = process.env.MONGODB_URI
@@ -110,6 +115,71 @@ const oldBillSchema = new mongoose.Schema(
 )
 
 const OldBill = mongoose.model('OldBill', oldBillSchema)
+const complaintMessageSchema = new mongoose.Schema(
+  {
+    sender: { type: String, required: true, enum: ['customer', 'seller'] },
+    senderId: { type: String, required: true },
+    senderName: { type: String, required: true, trim: true },
+    text: { type: String, required: true, trim: true },
+    createdAt: { type: Date, required: true, default: Date.now },
+  },
+  { _id: false },
+)
+const complaintStatusChangeSchema = new mongoose.Schema(
+  {
+    status: { type: String, required: true, enum: complaintStatuses },
+    updatedBy: { type: String, required: true },
+    updatedAt: { type: Date, required: true, default: Date.now },
+  },
+  { _id: false },
+)
+const complaintSchema = new mongoose.Schema(
+  {
+    complaintId: { type: String, required: true, unique: true },
+    customerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
+    sellerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
+    receipt: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Receipt',
+      required: true,
+    },
+    receiptId: { type: String, required: true },
+    customerName: { type: String, required: true, trim: true },
+    customerEmail: { type: String, required: true, lowercase: true, trim: true },
+    issueType: { type: String, required: true },
+    description: { type: String, required: true, trim: true },
+    photos: { type: [String], default: [] },
+    purchaseDetails: {
+      shopName: { type: String, required: true },
+      productName: { type: String, required: true },
+      pricePaid: { type: Number, required: true },
+      purchaseDate: { type: String, required: true },
+      warrantyPeriod: { type: String, required: true },
+      warrantyEndDate: { type: String, required: true },
+      warrantyCoverage: { type: String, required: true },
+    },
+    status: {
+      type: String,
+      required: true,
+      enum: complaintStatuses,
+      default: 'Awaiting seller',
+    },
+    messages: { type: [complaintMessageSchema], default: [] },
+    statusHistory: { type: [complaintStatusChangeSchema], default: [] },
+  },
+  { timestamps: true },
+)
+const Complaint = mongoose.model('Complaint', complaintSchema)
 
 const allowedOrigins = process.env.FRONTEND_ORIGINS
   ? process.env.FRONTEND_ORIGINS.split(',').map((origin) => origin.trim())
@@ -160,6 +230,48 @@ const serializeOldBill = (bill, includeImage = false) => ({
   ...(includeImage ? { billImageDataUrl: bill.billImageDataUrl } : {}),
 })
 
+const serializeComplaint = (complaint, includeDetails = false) => {
+  const latestMessage = complaint.messages[complaint.messages.length - 1]
+  return {
+    id: complaint._id.toString(),
+    complaintId: complaint.complaintId,
+    customerName: complaint.customerName,
+    customerEmail: complaint.customerEmail,
+    receiptId: complaint.receiptId,
+    issueType: complaint.issueType,
+    description: complaint.description,
+    purchaseDetails: complaint.purchaseDetails,
+    status: complaint.status,
+    createdAt: complaint.createdAt?.toISOString(),
+    updatedAt: complaint.updatedAt?.toISOString(),
+    ...(latestMessage
+      ? {
+          latestMessage: {
+            sender: latestMessage.sender,
+            senderName: latestMessage.senderName,
+            text: latestMessage.text,
+            createdAt: latestMessage.createdAt?.toISOString(),
+          },
+        }
+      : {}),
+    ...(includeDetails
+      ? {
+          photos: complaint.photos,
+          messages: complaint.messages.map((message) => ({
+            sender: message.sender,
+            senderName: message.senderName,
+            text: message.text,
+            createdAt: message.createdAt?.toISOString(),
+          })),
+          statusHistory: complaint.statusHistory.map((change) => ({
+            status: change.status,
+            updatedAt: change.updatedAt?.toISOString(),
+          })),
+        }
+      : {}),
+  }
+}
+
 const invalidRequest = (response, message, status = 400, code) =>
   response.status(status).json({
     error: message,
@@ -174,10 +286,14 @@ const isValidDate = (value) => {
   return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value
 }
 
-const requireActiveSeller = async (request, response) => {
+const requireActiveSeller = async (
+  request,
+  response,
+  signInMessage = 'Sign in to view seller bill approvals.',
+) => {
   const { userId } = getAuth(request)
   if (!userId) {
-    invalidRequest(response, 'Sign in to view seller bill approvals.', 401)
+    invalidRequest(response, signInMessage, 401)
     return null
   }
 
@@ -311,15 +427,242 @@ app.get('/api/seller/dashboard', async (request, response) => {
     )
   }
 
-  const [receipts, oldBills] = await Promise.all([
+  const [receipts, oldBills, complaints] = await Promise.all([
     Receipt.find({ sellerId: seller._id }).sort({ createdAt: -1 }),
     OldBill.find({ sellerId: seller._id }).sort({ createdAt: -1 }),
+    Complaint.find({ sellerId: seller._id }).sort({ createdAt: -1 }),
   ])
   return response.json({
     receipts: receipts.map((receipt) => serializeReceipt(receipt)),
     oldBills: oldBills.map((bill) => serializeOldBill(bill)),
+    complaints: complaints.map((complaint) => serializeComplaint(complaint)),
   })
 })
+
+app.post('/api/complaints', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to submit a complaint.', 401)
+  }
+
+  const customer = await User.findOne({
+    clerkUserId: userId,
+    role: 'customer',
+    status: 'active',
+  })
+  if (!customer) {
+    return invalidRequest(
+      response,
+      'An active customer account is required to submit a complaint.',
+      403,
+    )
+  }
+
+  const complaintInput = normalizeComplaintInput(request.body)
+  if (!complaintInput) {
+    return invalidRequest(
+      response,
+      'Provide a valid receipt, issue type, description, and up to five supported photos (5 MB total).',
+    )
+  }
+
+  const receipt = await Receipt.findOne({
+    receiptId: complaintInput.receiptId,
+    customerEmail: customer.emailAddress,
+  })
+  if (!receipt) {
+    return invalidRequest(
+      response,
+      'The selected receipt is not available for this customer.',
+      404,
+    )
+  }
+
+  const seller = await User.findOne({
+    _id: receipt.sellerId,
+    role: 'seller',
+    status: 'active',
+  })
+  if (!seller) {
+    return invalidRequest(response, 'The receipt seller is not available.', 404)
+  }
+
+  const submittedAt = new Date()
+  const complaint = await Complaint.create({
+    complaintId: `C-${randomBytes(6).toString('hex').toUpperCase()}`,
+    customerId: customer._id,
+    sellerId: seller._id,
+    receipt: receipt._id,
+    receiptId: receipt.receiptId,
+    customerName: customer.fullName,
+    customerEmail: customer.emailAddress,
+    issueType: complaintInput.issueType,
+    description: complaintInput.description,
+    photos: complaintInput.photos,
+    purchaseDetails: {
+      shopName: receipt.shopName,
+      productName: receipt.productName,
+      pricePaid: receipt.pricePaid,
+      purchaseDate: receipt.purchaseDate,
+      warrantyPeriod: receipt.warrantyPeriod,
+      warrantyEndDate: receipt.warrantyEndDate,
+      warrantyCoverage: receipt.warrantyCoverage,
+    },
+    status: 'Awaiting seller',
+    messages: [
+      {
+        sender: 'customer',
+        senderId: userId,
+        senderName: customer.fullName,
+        text: complaintInput.description,
+        createdAt: submittedAt,
+      },
+    ],
+    statusHistory: [
+      {
+        status: 'Awaiting seller',
+        updatedBy: userId,
+        updatedAt: submittedAt,
+      },
+    ],
+  })
+  return response.status(201).json({
+    complaint: serializeComplaint(complaint, true),
+  })
+})
+
+app.get('/api/complaints', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to view your complaints.', 401)
+  }
+  const customer = await User.findOne({
+    clerkUserId: userId,
+    role: 'customer',
+    status: 'active',
+  })
+  if (!customer) {
+    return invalidRequest(
+      response,
+      'An active customer account is required to view complaints.',
+      403,
+    )
+  }
+
+  const complaints = await Complaint.find({ customerId: customer._id }).sort({
+    createdAt: -1,
+  })
+  return response.json({
+    complaints: complaints.map((complaint) => serializeComplaint(complaint)),
+  })
+})
+
+app.get('/api/seller/complaints', async (request, response) => {
+  const seller = await requireActiveSeller(
+    request,
+    response,
+    'Sign in to view seller complaints.',
+  )
+  if (!seller) {
+    return
+  }
+  const complaints = await Complaint.find({ sellerId: seller._id }).sort({
+    createdAt: -1,
+  })
+  return response.json({
+    complaints: complaints.map((complaint) => serializeComplaint(complaint)),
+  })
+})
+
+app.get('/api/seller/complaints/:complaintId', async (request, response) => {
+  const seller = await requireActiveSeller(
+    request,
+    response,
+    'Sign in to view seller complaints.',
+  )
+  if (!seller) {
+    return
+  }
+  const complaint = await Complaint.findOne({
+    complaintId: request.params.complaintId,
+    sellerId: seller._id,
+  })
+  if (!complaint) {
+    return invalidRequest(response, 'This complaint could not be found.', 404)
+  }
+  return response.json({
+    complaint: serializeComplaint(complaint, true),
+  })
+})
+
+app.post(
+  '/api/seller/complaints/:complaintId/replies',
+  async (request, response) => {
+    const seller = await requireActiveSeller(
+      request,
+      response,
+      'Sign in to reply to seller complaints.',
+    )
+    if (!seller) {
+      return
+    }
+    const text = normalizeComplaintReply(request.body)
+    if (!text) {
+      return invalidRequest(response, 'Enter a reply of up to 2,000 characters.')
+    }
+
+    const complaint = await Complaint.findOne({
+      complaintId: request.params.complaintId,
+      sellerId: seller._id,
+    })
+    if (!complaint) {
+      return invalidRequest(response, 'This complaint could not be found.', 404)
+    }
+    complaint.messages.push({
+      sender: 'seller',
+      senderId: getAuth(request).userId,
+      senderName: seller.shopName || seller.fullName,
+      text,
+    })
+    await complaint.save()
+    return response.json({
+      complaint: serializeComplaint(complaint, true),
+    })
+  },
+)
+
+app.patch(
+  '/api/seller/complaints/:complaintId/status',
+  async (request, response) => {
+    const seller = await requireActiveSeller(
+      request,
+      response,
+      'Sign in to update seller complaints.',
+    )
+    if (!seller) {
+      return
+    }
+    const { status } = request.body || {}
+    if (!['Complaint accepted', 'Complaint rejected'].includes(status)) {
+      return invalidRequest(response, 'Choose Complaint accepted or Complaint rejected.')
+    }
+
+    const complaint = await Complaint.findOne({
+      complaintId: request.params.complaintId,
+      sellerId: seller._id,
+    })
+    if (!complaint) {
+      return invalidRequest(response, 'This complaint could not be found.', 404)
+    }
+    const userId = getAuth(request).userId
+    complaint.status = status
+    complaint.statusHistory.push({ status, updatedBy: userId })
+    await complaint.save()
+    return response.json({
+      complaint: serializeComplaint(complaint, true),
+    })
+  },
+)
 
 app.post('/api/old-bills', async (request, response) => {
   const { userId } = getAuth(request)

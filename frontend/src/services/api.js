@@ -114,7 +114,6 @@ const readImageAsDataUrl = (imageFile) =>
 
 const registeredUsersStorageKey = 'fadesafe_registered_users'
 const receiptsStorageKey = 'fadesafe_receipts'
-const complaintsStorageKey = 'fadesafe_complaints'
 
 const loadRegisteredUsers = () => {
   const browserStorage = getBrowserStorage()
@@ -133,15 +132,6 @@ const loadMockReceipts = () => {
   }
   const savedReceipts = browserStorage.getItem(receiptsStorageKey)
   return savedReceipts ? JSON.parse(savedReceipts) : []
-}
-
-const loadMockComplaints = () => {
-  const browserStorage = getBrowserStorage()
-  if (!browserStorage) {
-    return []
-  }
-  const savedComplaints = browserStorage.getItem(complaintsStorageKey)
-  return savedComplaints ? JSON.parse(savedComplaints) : []
 }
 
 const seedUsers = [
@@ -262,68 +252,6 @@ export function getMockReceiptByToken(receiptToken) {
       receipt.token === receiptToken ||
       receipt.receiptId === receiptToken,
   )
-}
-
-export function saveMockComplaint(complaintDetails) {
-  const browserStorage = getBrowserStorage()
-  const savedComplaints = loadMockComplaints()
-  const nextComplaint = {
-    ...complaintDetails,
-    customerEmail: complaintDetails.customerEmail.trim().toLowerCase(),
-    status: 'Awaiting seller',
-    createdAt: complaintDetails.createdAt || new Date().toISOString(),
-  }
-  savedComplaints.push(nextComplaint)
-  if (browserStorage) {
-    browserStorage.setItem(
-      complaintsStorageKey,
-      JSON.stringify(savedComplaints),
-    )
-  }
-  return nextComplaint
-}
-
-export function getMockComplaints() {
-  return loadMockComplaints()
-}
-
-export function getCustomerMockComplaints(customerEmail) {
-  const normalizedEmail = (customerEmail || '').trim().toLowerCase()
-  return loadMockComplaints()
-    .filter(
-      (complaint) =>
-        complaint.customerEmail?.trim().toLowerCase() === normalizedEmail,
-    )
-    .sort(
-      (left, right) =>
-        new Date(right.createdAt || 0) - new Date(left.createdAt || 0),
-    )
-}
-
-export function getMockComplaintById(complaintId) {
-  return loadMockComplaints().find(
-    (complaint) => complaint.complaintId === complaintId,
-  )
-}
-
-export function updateMockComplaintStatus(complaintId, status) {
-  const browserStorage = getBrowserStorage()
-  const savedComplaints = loadMockComplaints()
-  const complaintIndex = savedComplaints.findIndex(
-    (complaint) => complaint.complaintId === complaintId,
-  )
-  if (complaintIndex < 0) {
-    return undefined
-  }
-
-  savedComplaints[complaintIndex].status = status
-  if (browserStorage) {
-    browserStorage.setItem(
-      complaintsStorageKey,
-      JSON.stringify(savedComplaints),
-    )
-  }
-  return savedComplaints[complaintIndex]
 }
 
 export function registerMockUser({
@@ -482,6 +410,79 @@ export async function updateSellerOldBillStatus(billId, status) {
 
 export async function generateComplaintDraft({ productName, issueType }) {
   return requestApi('/complaints/draft', { productName, issueType })
+}
+
+export async function createComplaint({ receiptId, issueType, description, photos = [] }) {
+  if (!Array.isArray(photos) || photos.length > 5) {
+    throw new Error('Choose up to five complaint photos.')
+  }
+  if (
+    photos.some(
+      (photo) =>
+        !['image/png', 'image/jpeg'].includes(photo.type) ||
+        photo.size > 5 * 1024 * 1024,
+    ) ||
+    photos.reduce((total, photo) => total + photo.size, 0) > 5 * 1024 * 1024
+  ) {
+    throw new Error('Complaint photos must be PNG or JPG and 5 MB total or smaller.')
+  }
+  const photosDataUrls = await Promise.all(photos.map(readImageAsDataUrl))
+  return requestApi('/complaints', {
+    receiptId,
+    issueType,
+    description,
+    photos: photosDataUrls,
+  })
+}
+
+export async function getCustomerComplaints(signal) {
+  const { complaints } = await requestApi(
+    '/complaints',
+    undefined,
+    'GET',
+    undefined,
+    signal,
+  )
+  return complaints
+}
+
+export async function getSellerComplaints(signal) {
+  const { complaints } = await requestApi(
+    '/seller/complaints',
+    undefined,
+    'GET',
+    undefined,
+    signal,
+  )
+  return complaints
+}
+
+export async function getSellerComplaint(complaintId, signal) {
+  const { complaint } = await requestApi(
+    `/seller/complaints/${encodeURIComponent(complaintId)}`,
+    undefined,
+    'GET',
+    undefined,
+    signal,
+  )
+  return complaint
+}
+
+export async function addSellerComplaintReply(complaintId, text) {
+  const { complaint } = await requestApi(
+    `/seller/complaints/${encodeURIComponent(complaintId)}/replies`,
+    { text },
+  )
+  return complaint
+}
+
+export async function updateComplaintStatus(complaintId, status) {
+  const { complaint } = await requestApi(
+    `/seller/complaints/${encodeURIComponent(complaintId)}/status`,
+    { status },
+    'PATCH',
+  )
+  return complaint
 }
 
 export async function getReceipt(receiptId) {

@@ -1,13 +1,33 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, MessageCircle, Search } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { SellerHeader } from '../components/SellerHeader.jsx'
-import { getMockComplaints } from '../services/api.js'
+import { getSellerComplaints } from '../services/api.js'
 
 export function SellerComplaintsPage() {
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState('')
-  const complaints = getMockComplaints()
+  const [complaints, setComplaints] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getSellerComplaints(controller.signal)
+      .then(setComplaints)
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          setLoadError(error.message)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoading(false)
+        }
+      })
+    return () => controller.abort()
+  }, [])
+
   const filteredComplaints = useMemo(
     () =>
       complaints.filter((complaint) =>
@@ -84,8 +104,14 @@ export function SellerComplaintsPage() {
                         <p className="mt-1 text-xs text-[#68786F]">
                           {complaint.customerEmail}
                         </p>
+                        <p className="mt-1 text-xs text-[#68786F]">
+                          {complaint.issueType} · {complaint.purchaseDetails.productName}
+                        </p>
                       </div>
                     </div>
+                    <span className="text-xs font-bold text-[#68786F]">
+                      {complaint.status}
+                    </span>
                     <ArrowRight
                       className="h-5 w-5 shrink-0 text-[#16866A]"
                       aria-hidden="true"
@@ -95,12 +121,24 @@ export function SellerComplaintsPage() {
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 py-10 text-center">
-                <p className="font-bold text-[#26352F]">
-                  No complaints found
-                </p>
-                <p className="mt-2 text-sm text-[#68786F]">
-                  Submitted complaints will appear here.
-                </p>
+                {isLoading ? (
+                  <p role="status" className="font-semibold text-[#68786F]">
+                    Loading complaints...
+                  </p>
+                ) : loadError ? (
+                  <p role="alert" className="font-semibold text-[#A33E38]">
+                    Could not load complaints: {loadError}
+                  </p>
+                ) : (
+                  <>
+                    <p className="font-bold text-[#26352F]">
+                      No complaints found
+                    </p>
+                    <p className="mt-2 text-sm text-[#68786F]">
+                      Submitted complaints will appear here.
+                    </p>
+                  </>
+                )}
               </div>
             )}
           </div>

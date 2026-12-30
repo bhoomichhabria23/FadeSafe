@@ -18,15 +18,20 @@ import { Link } from 'react-router-dom'
 import { DashboardLayout } from '../components/DashboardLayout.jsx'
 import {
   getCurrentUser,
-  getCustomerMockComplaints,
-  getMockComplaints,
+  getCustomerComplaints,
   getSellerDashboard,
 } from '../services/api.js'
 import { buildSellerDashboardData } from '../services/sellerDashboard.js'
 import { useCustomerReceipts } from '../hooks/useCustomerReceipts.js'
+import {
+  getWarrantyDaysRemaining,
+  getWarrantyStatus,
+} from '../services/warrantyStatus.js'
 
 export function CustomerDashboard() {
   const currentUser = getCurrentUser()
+  const [complaints, setComplaints] = useState(null)
+  const [complaintError, setComplaintError] = useState('')
   const {
     receipts: savedReceipts,
     error: receiptError,
@@ -37,13 +42,29 @@ export function CustomerDashboard() {
     currentUser?.fullName?.trim().split(' ')[0] || 'Customer'
   const receipts = savedReceipts || []
   const recentComplaints = useMemo(
-    () => getCustomerMockComplaints(currentUser?.emailAddress || '').slice(0, 3),
-    [currentUser?.emailAddress],
+    () => (complaints || []).slice(0, 3),
+    [complaints],
   )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getCustomerComplaints(controller.signal)
+      .then(setComplaints)
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          setComplaintError(error.message)
+        }
+      })
+    return () => controller.abort()
+  }, [])
   const warranties = receipts.map((receipt) => ({
     ...receipt,
+    daysRemaining: getWarrantyDaysRemaining(receipt.warrantyEndDate),
     status: getWarrantyStatus(receipt.warrantyEndDate),
   }))
+  const expiringWarranties = warranties
+    .filter((warranty) => warranty.status === 'Expiring')
+    .sort((first, second) => first.daysRemaining - second.daysRemaining)
   const activeCount = warranties.filter(
     (warranty) => warranty.status === 'Active',
   ).length
@@ -115,6 +136,75 @@ export function CustomerDashboard() {
         </p>
       ) : null}
 
+      {expiringWarranties.length > 0 ? (
+        <section
+          aria-labelledby="warranty-reminders-heading"
+          className="mt-6 rounded-[1.5rem] border border-[#F2D9A5] bg-[#FFF9E9] p-6"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id="warranty-reminders-heading"
+                className="text-xl font-bold text-[#103D32]"
+              >
+                Warranty reminders
+              </h2>
+              <p className="mt-1 text-sm text-[#68786F]">
+                Raise a complaint before your coverage ends.
+              </p>
+            </div>
+            <Link
+              to="/customer/warranties"
+              className="text-sm font-bold text-[#16866A] hover:text-[#103D32]"
+            >
+              View all warranties
+            </Link>
+          </div>
+          <div className="mt-4 space-y-3">
+            {expiringWarranties.map((warranty) => {
+              const reminderStyle =
+                warranty.daysRemaining <= 1
+                  ? 'border-[#F0C9C6] bg-[#FFF8F7]'
+                  : warranty.daysRemaining <= 7
+                    ? 'border-[#F2D9A5] bg-white'
+                    : 'border-[#D8E1DC] bg-white'
+
+              return (
+                <article
+                  key={warranty.receiptId}
+                  className={`flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${reminderStyle}`}
+                >
+                  <div>
+                    <h3 className="font-bold text-[#103D32]">
+                      {warranty.productName}
+                    </h3>
+                    <p className="mt-1 text-sm text-[#46574F]">
+                      {getWarrantyReminderMessage(warranty.daysRemaining)} ·
+                      Warranty ends{' '}
+                      {formatDashboardDate(warranty.warrantyEndDate)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <Link
+                      to={`/customer/receipts/${encodeURIComponent(warranty.receiptId)}`}
+                      className="text-sm font-bold text-[#16866A] hover:text-[#103D32]"
+                    >
+                      View receipt
+                    </Link>
+                    <Link
+                      to={`/customer/complaints/${encodeURIComponent(warranty.receiptId)}`}
+                      className="text-sm font-bold text-[#103D32] underline underline-offset-2"
+                    >
+                      Raise complaint
+                    </Link>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      ) : null}
+
       <section className="mt-6 rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -184,7 +274,15 @@ export function CustomerDashboard() {
             Raise complaint
           </Link>
         </div>
-        {recentComplaints.length > 0 ? (
+        {complaintError ? (
+          <p role="alert" className="mt-5 text-sm font-semibold text-[#A33E38]">
+            Could not load recent complaints: {complaintError}
+          </p>
+        ) : complaints === null ? (
+          <p role="status" className="mt-5 text-sm font-semibold text-[#68786F]">
+            Loading complaints...
+          </p>
+        ) : recentComplaints.length > 0 ? (
           <div className="mt-5 divide-y divide-[#EDF1EE] rounded-xl border border-[#D8E1DC]">
             {recentComplaints.map((complaint) => (
               <article
@@ -200,7 +298,13 @@ export function CustomerDashboard() {
                     {complaint.receiptId ? ` · ${complaint.receiptId}` : ''}
                   </p>
                 </div>
-                <span className="w-fit rounded-full bg-[#FFF3D9] px-3 py-1.5 text-xs font-bold text-[#8A5A10]">
+                <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-bold ${
+                  complaint.status === 'Complaint accepted'
+                    ? 'bg-[#DDF3E9] text-[#16866A]'
+                    : complaint.status === 'Complaint rejected'
+                      ? 'bg-[#FCE9E7] text-[#A33E38]'
+                      : 'bg-[#FFF3D9] text-[#8A5A10]'
+                }`}>
                   {complaint.status}
                 </span>
               </article>
@@ -268,23 +372,14 @@ function WarrantyCard({ warranty }) {
   )
 }
 
-function getWarrantyStatus(warrantyEndDate) {
-  if (!warrantyEndDate) {
-    return 'Active'
+function getWarrantyReminderMessage(daysRemaining) {
+  if (daysRemaining === 0) {
+    return 'Warranty expires today'
   }
-  const endDate = new Date(`${warrantyEndDate}T00:00:00`)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const daysRemaining = Math.ceil(
-    (endDate.getTime() - today.getTime()) / 86400000,
-  )
-  if (daysRemaining < 0) {
-    return 'Expired'
+  if (daysRemaining === 1) {
+    return 'Warranty expires tomorrow'
   }
-  if (daysRemaining <= 30) {
-    return 'Expiring'
-  }
-  return 'Active'
+  return `Warranty expires in ${daysRemaining} days`
 }
 
 function formatDashboardDate(dateValue) {
@@ -353,14 +448,21 @@ export function SellerDashboard() {
           }
           return getSellerDashboard(token, abortController.signal)
         })()
-        const { receipts, oldBills } = await Promise.race([request, timeout])
-        if (!Array.isArray(receipts) || !Array.isArray(oldBills)) {
+        const { receipts, oldBills, complaints } = await Promise.race([
+          request,
+          timeout,
+        ])
+        if (
+          !Array.isArray(receipts) ||
+          !Array.isArray(oldBills) ||
+          !Array.isArray(complaints)
+        ) {
           throw new Error('The seller dashboard response was invalid.')
         }
         if (isCurrent) {
           setDashboardRecords({
             receipts,
-            complaints: getMockComplaints(),
+            complaints,
             oldBills,
           })
         }

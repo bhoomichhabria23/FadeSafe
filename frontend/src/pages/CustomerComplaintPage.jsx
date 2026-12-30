@@ -11,17 +11,15 @@ import {
 import { Link, useParams } from 'react-router-dom'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import {
+  createComplaint,
   getMockReceiptById,
-  getCurrentUser,
   generateComplaintDraft,
   getReceipt,
-  saveMockComplaint,
 } from '../services/api.js'
 import { resolveComplaintReceipt } from '../services/complaintPageUtils.js'
 
 export function CustomerComplaintPage() {
   const { receiptId } = useParams()
-  const currentUser = getCurrentUser()
   const cachedReceipt = useMemo(
     () => (receiptId ? getMockReceiptById(receiptId) || null : null),
     [receiptId],
@@ -125,11 +123,24 @@ export function CustomerComplaintPage() {
   )
 
   const handlePhotoChange = (event) => {
-    const selectedPhotos = Array.from(event.target.files || []).slice(
-      0,
-      5,
-    )
+    const selectedPhotos = Array.from(event.target.files || [])
+    const totalSize = selectedPhotos.reduce((size, photo) => size + photo.size, 0)
+    if (
+      selectedPhotos.length > 5 ||
+      selectedPhotos.some(
+        (photo) =>
+          !['image/png', 'image/jpeg'].includes(photo.type) ||
+          photo.size > 5 * 1024 * 1024,
+      ) ||
+      totalSize > 5 * 1024 * 1024
+    ) {
+      setFormError('Choose up to five PNG or JPG photos that total 5 MB or less.')
+      setPhotos([])
+      event.target.value = ''
+      return
+    }
     setPhotos(selectedPhotos)
+    setFormError('')
   }
 
   const handleGenerateDraft = async () => {
@@ -186,12 +197,8 @@ export function CustomerComplaintPage() {
     setFormError('')
     setIsSubmitting(true)
     setSubmitted(false)
-    const complaintId = `C-${Date.now().toString().slice(-4)}`
     try {
-      await saveMockComplaint({
-        complaintId,
-        customerEmail: currentUser?.emailAddress || '',
-        customerName: currentUser?.fullName || 'Customer',
+      await createComplaint({
         receiptId,
         issueType,
         description,
@@ -199,13 +206,9 @@ export function CustomerComplaintPage() {
       })
       setSubmitted(true)
     } catch (error) {
-      setFormError(
-        error?.name === 'QuotaExceededError'
-          ? 'Browser storage is full. Free up storage, then try again.'
-          : `Could not save your complaint: ${
-              error instanceof Error ? error.message : 'Unexpected storage error.'
-            }`,
-      )
+      setFormError(`Could not save your complaint: ${
+        error instanceof Error ? error.message : 'Unexpected error.'
+      }`)
     } finally {
       setIsSubmitting(false)
     }
@@ -364,7 +367,7 @@ export function CustomerComplaintPage() {
                     Upload photos
                   </p>
                   <p className="mt-1 text-xs text-[#68786F]">
-                    JPG or PNG, up to 5 MB each
+                    JPG or PNG, up to 5 MB total (up to 5 photos)
                   </p>
                 </div>
               </label>
