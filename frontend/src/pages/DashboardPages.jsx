@@ -496,7 +496,6 @@ export function SellerDashboard() {
       dashboardRecords
         ? buildSellerDashboardData({
             ...dashboardRecords,
-            shopName,
             dateRange,
           })
         : null,

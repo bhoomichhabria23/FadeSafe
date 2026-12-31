@@ -26,7 +26,7 @@ describe('buildSellerDashboardData', () => {
       ],
       oldBills: [
         { shopName: 'sara electronics', status: 'Pending review' },
-        { shopName: 'Other shop', status: 'Pending review' },
+        { shopName: 'Other shop', status: 'Approved' },
         { shopName: 'Sara Electronics', status: 'Approved' },
       ],
     })
@@ -53,5 +53,21 @@ describe('buildSellerDashboardData', () => {
     })
 
     expect(data.totalReceipts).toBe(1)
+  })
+
+  it('includes pending bills already scoped to the signed-in seller', () => {
+    const data = buildSellerDashboardData({
+      now: new Date('2026-12-28T12:00:00'),
+      dateRange: 'Last 30 days',
+      shopName: 'Sara Electronics',
+      receipts: [],
+      complaints: [],
+      oldBills: [
+        { shopName: 'A customer-entered name', status: 'Pending review' },
+      ],
+    })
+
+    expect(data.pendingVerifications).toBe(1)
+    expect(data.pendingBills).toHaveLength(1)
   })
 })

@@ -6,7 +6,6 @@ import {
   Download,
   FileImage,
   Info,
-  MessageCircle,
   ShieldCheck,
   X,
 } from 'lucide-react'
@@ -19,7 +18,6 @@ import {
 
 export function SellerOldBillReviewPage() {
   const { billId } = useParams()
-  const [notice, setNotice] = useState('')
   const [oldBill, setOldBill] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isUpdating, setIsUpdating] = useState(false)
@@ -56,7 +54,6 @@ export function SellerOldBillReviewPage() {
   const handleDecision = async (nextDecision) => {
     setIsUpdating(true)
     setActionError('')
-    setNotice('')
     try {
       const updatedBill = await updateSellerOldBillStatus(
         billId,
@@ -68,10 +65,6 @@ export function SellerOldBillReviewPage() {
     } finally {
       setIsUpdating(false)
     }
-  }
-
-  const handleClarification = () => {
-    setNotice('Clarification request is ready to send.')
   }
 
   return (
@@ -232,24 +225,7 @@ export function SellerOldBillReviewPage() {
                     <X className="h-5 w-5" aria-hidden="true" />
                     Reject bill
                   </button>
-                  <button
-                    type="button"
-                    disabled={isLoading || isUpdating || !oldBill}
-                    onClick={handleClarification}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#D8E1DC] bg-white px-5 text-sm font-bold text-[#46574F] transition hover:border-[#16866A] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <MessageCircle
-                      className="h-5 w-5"
-                      aria-hidden="true"
-                    />
-                    Request clarification
-                  </button>
                 </div>
-                {notice ? (
-                  <p role="status" className="mt-3 text-sm text-[#16866A]">
-                    {notice}
-                  </p>
-                ) : null}
                 {actionError ? (
                   <p role="alert" className="mt-3 text-sm text-[#A33E38]">
                     Could not update this bill: {actionError}
@@ -271,17 +247,54 @@ export function SellerOldBillReviewPage() {
             </h2>
           </div>
           <div className="mt-5 rounded-xl border border-dashed border-[#CBD8D1] bg-[#F7FAF7] px-5 py-8 text-center">
-            <p className="font-bold text-[#26352F]">
-              No verification history yet
-            </p>
-            <p className="mt-2 text-sm text-[#68786F]">
-              Review actions will appear here.
-            </p>
+            {oldBill?.statusHistory?.length ? (
+              <ul className="divide-y divide-[#D8E1DC] text-left">
+                {oldBill.statusHistory.map((entry, index) => (
+                  <li
+                    key={`${entry.reviewedAt || entry.status}-${index}`}
+                    className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <p className="font-bold text-[#26352F]">
+                      {entry.status} by {entry.reviewedBy || 'Seller'}
+                    </p>
+                    <p className="text-sm text-[#68786F]">
+                      {formatReviewDate(entry.reviewedAt)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <>
+                <p className="font-bold text-[#26352F]">
+                  No verification history yet
+                </p>
+                <p className="mt-2 text-sm text-[#68786F]">
+                  Review actions will appear here.
+                </p>
+              </>
+            )}
           </div>
         </section>
       </main>
     </div>
   )
+}
+
+function formatReviewDate(value) {
+  if (!value) {
+    return 'Date unavailable'
+  }
+  const date = new Date(value)
+  if (Number.isNaN(date.valueOf())) {
+    return 'Date unavailable'
+  }
+  return date.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 function DetailRow({ label, value }) {

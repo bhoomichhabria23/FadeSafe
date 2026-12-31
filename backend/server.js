@@ -80,6 +80,18 @@ const receiptSchema = new mongoose.Schema(
 )
 
 const Receipt = mongoose.model('Receipt', receiptSchema)
+const oldBillStatusHistorySchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      required: true,
+      enum: ['Approved', 'Rejected'],
+    },
+    reviewedBy: { type: String, required: true, trim: true },
+    reviewedAt: { type: Date, required: true, default: Date.now },
+  },
+  { _id: false },
+)
 const oldBillSchema = new mongoose.Schema(
   {
     customerId: {
@@ -109,6 +121,7 @@ const oldBillSchema = new mongoose.Schema(
       enum: ['Pending review', 'Approved', 'Rejected'],
       default: 'Pending review',
     },
+    statusHistory: { type: [oldBillStatusHistorySchema], default: [] },
     consentedAt: { type: Date, required: true },
   },
   { timestamps: true },
@@ -226,6 +239,22 @@ const serializeOldBill = (bill, includeImage = false) => ({
   price: bill.price,
   warrantyDuration: bill.warrantyDuration,
   status: bill.status,
+  statusHistory:
+    bill.statusHistory?.length > 0
+      ? bill.statusHistory.map((entry) => ({
+          status: entry.status,
+          reviewedBy: entry.reviewedBy,
+          reviewedAt: entry.reviewedAt?.toISOString(),
+        }))
+      : bill.status !== 'Pending review'
+        ? [
+            {
+              status: bill.status,
+              reviewedBy: 'Seller',
+              reviewedAt: bill.updatedAt?.toISOString(),
+            },
+          ]
+        : [],
   createdAt: bill.createdAt?.toISOString(),
   ...(includeImage ? { billImageDataUrl: bill.billImageDataUrl } : {}),
 })
@@ -793,14 +822,20 @@ app.patch('/api/seller/old-bills/:billId', async (request, response) => {
     return invalidRequest(response, 'Choose Approved or Rejected.')
   }
 
-  const bill = await OldBill.findOneAndUpdate(
-    { _id: request.params.billId, sellerId: seller._id },
-    { status },
-    { new: true, runValidators: true },
-  )
+  const bill = await OldBill.findOne({
+    _id: request.params.billId,
+    sellerId: seller._id,
+  })
   if (!bill) {
     return invalidRequest(response, 'This old bill could not be found.', 404)
   }
+  bill.status = status
+  bill.statusHistory.push({
+    status,
+    reviewedBy: seller.shopName || seller.fullName,
+    reviewedAt: new Date(),
+  })
+  await bill.save()
   return response.json({ bill: serializeOldBill(bill, true) })
 })
 

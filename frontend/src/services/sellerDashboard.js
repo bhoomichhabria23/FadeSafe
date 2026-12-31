@@ -20,7 +20,6 @@ export function buildSellerDashboardData({
   receipts,
   complaints,
   oldBills,
-  shopName,
   dateRange,
   now = new Date(),
 }) {
@@ -56,9 +55,7 @@ export function buildSellerDashboardData({
       ),
   )
   const pendingBills = oldBills.filter(
-    (bill) =>
-      bill.status === 'Pending review' &&
-      normalize(bill.shopName) === normalize(shopName),
+    (bill) => bill.status === 'Pending review',
   )
 
   return {
