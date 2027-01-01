@@ -5,6 +5,7 @@ import {
   createOldBill,
   createReceipt,
   generateComplaintDraft,
+  getCustomerComplaint,
   getCustomerComplaints,
   getCustomerReceipts,
   getCurrentUser,
@@ -19,6 +20,7 @@ import {
   logoutMockUser,
   registerUser,
   setAuthTokenProvider,
+  addCustomerComplaintReply,
   addSellerComplaintReply,
   updateSellerOldBillStatus,
   updateComplaintStatus,
@@ -499,6 +501,27 @@ describe('auth api', () => {
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ text: 'We can help.' }),
+      }),
+    )
+  })
+
+  it('loads a customer complaint chat and sends a customer reply', async () => {
+    setApiResponse({ complaint: { complaintId: 'C-123', messages: [] } })
+    await expect(getCustomerComplaint('C-123')).resolves.toMatchObject({
+      complaintId: 'C-123',
+    })
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/complaints/C-123',
+      expect.objectContaining({ method: 'GET' }),
+    )
+
+    setApiResponse({ complaint: { complaintId: 'C-123', messages: [] } })
+    await addCustomerComplaintReply('C/123', 'I have an update.')
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/complaints/C%2F123/replies',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ text: 'I have an update.' }),
       }),
     )
   })

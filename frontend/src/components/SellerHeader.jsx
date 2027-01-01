@@ -18,7 +18,7 @@ export function SellerHeader() {
     .toUpperCase()
 
   const handleLogout = async () => {
-    await signOut()
+    await signOut({ redirectUrl: '/login' })
     logoutMockUser()
     navigate('/login', { replace: true })
   }

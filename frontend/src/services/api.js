@@ -446,6 +446,25 @@ export async function getCustomerComplaints(signal) {
   return complaints
 }
 
+export async function getCustomerComplaint(complaintId, signal) {
+  const { complaint } = await requestApi(
+    `/complaints/${encodeURIComponent(complaintId)}`,
+    undefined,
+    'GET',
+    undefined,
+    signal,
+  )
+  return complaint
+}
+
+export async function addCustomerComplaintReply(complaintId, text) {
+  const { complaint } = await requestApi(
+    `/complaints/${encodeURIComponent(complaintId)}/replies`,
+    { text },
+  )
+  return complaint
+}
+
 export async function getSellerComplaints(signal) {
   const { complaints } = await requestApi(
     '/seller/complaints',

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MessageCircle, ReceiptText } from 'lucide-react'
+import { ArrowRight, MessageCircle, ReceiptText } from 'lucide-react'
 import { CustomerHeader } from '../components/CustomerHeader.jsx'
 import {
   getCustomerComplaints,
@@ -14,19 +14,44 @@ export function CustomerComplaintsPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    getCustomerComplaints(controller.signal)
-      .then(setComplaints)
-      .catch((error) => {
-        if (error.name !== 'AbortError') {
+    let isCurrent = true
+    let isRequestInProgress = false
+    let isInitialLoad = true
+
+    const refreshComplaints = async () => {
+      if (isRequestInProgress) {
+        return
+      }
+      isRequestInProgress = true
+      try {
+        const nextComplaints = await getCustomerComplaints(controller.signal)
+        if (isCurrent) {
+          setComplaints(nextComplaints)
+          setLoadError('')
+        }
+      } catch (error) {
+        if (isCurrent && error.name !== 'AbortError') {
           setLoadError(error.message)
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
+      } finally {
+        isRequestInProgress = false
+        if (isCurrent && isInitialLoad) {
+          isInitialLoad = false
           setIsLoading(false)
         }
-      })
-    return () => controller.abort()
+      }
+    }
+
+    void refreshComplaints()
+    const refreshInterval = globalThis.setInterval(
+      refreshComplaints,
+      10000,
+    )
+    return () => {
+      isCurrent = false
+      globalThis.clearInterval(refreshInterval)
+      controller.abort()
+    }
   }, [])
 
   return (
@@ -42,7 +67,8 @@ export function CustomerComplaintsPage() {
               My complaints
             </h1>
             <p className="mt-3 text-sm leading-6 text-[#68786F]">
-              Track the complaints you have submitted and the shop's decision.
+              Track the complaints you have submitted and the shop&apos;s
+              decision. Statuses refresh automatically every 10 seconds.
             </p>
           </div>
           <Link
@@ -69,44 +95,55 @@ export function CustomerComplaintsPage() {
             complaints.map((complaint) => (
               <article
                 key={complaint.complaintId}
-                className="rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)]"
               >
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#DDF3E9] text-[#16866A]">
-                      <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                <Link
+                  to={`/customer/complaints/${encodeURIComponent(complaint.complaintId)}/chat`}
+                  aria-label={`Open chat for ${complaint.issueType || 'warranty'} complaint ${complaint.complaintId}`}
+                  className="block rounded-[1.5rem] border border-[#D8E1DC] bg-white p-6 shadow-[0_16px_42px_rgba(16,61,50,0.07)] transition hover:border-[#A7C8BA] hover:shadow-[0_20px_48px_rgba(16,61,50,0.10)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16866A]"
+                >
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#DDF3E9] text-[#16866A]">
+                        <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h2 className="text-lg font-bold text-[#103D32]">
+                          {complaint.issueType || 'Warranty complaint'}
+                        </h2>
+                        <p className="mt-1 text-sm text-[#68786F]">
+                          {complaint.purchaseDetails?.productName || 'Purchase'} ·{' '}
+                          {complaint.receiptId} · {complaint.complaintId}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h2 className="text-lg font-bold text-[#103D32]">
-                        {complaint.issueType || 'Warranty complaint'}
-                      </h2>
-                      <p className="mt-1 text-sm text-[#68786F]">
-                        {complaint.purchaseDetails?.productName || 'Purchase'} ·{' '}
-                        {complaint.receiptId} · {complaint.complaintId}
+                    <ComplaintStatus status={complaint.status} />
+                  </div>
+
+                  <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-[#46574F]">
+                    {complaint.description}
+                  </p>
+                  {complaint.latestMessage?.sender === 'seller' ? (
+                    <div className="mt-4 rounded-xl bg-[#F2FAF6] p-4">
+                      <p className="text-xs font-bold uppercase tracking-wide text-[#16866A]">
+                        Reply from {complaint.latestMessage.senderName}
+                      </p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#46574F]">
+                        {complaint.latestMessage.text}
                       </p>
                     </div>
-                  </div>
-                  <ComplaintStatus status={complaint.status} />
-                </div>
-
-                <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-[#46574F]">
-                  {complaint.description}
-                </p>
-                {complaint.latestMessage?.sender === 'seller' ? (
-                  <div className="mt-4 rounded-xl bg-[#F2FAF6] p-4">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#16866A]">
-                      Reply from {complaint.latestMessage.senderName}
+                  ) : null}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs font-semibold text-[#68786F]">
+                      Submitted {formatComplaintSubmittedDate(
+                        complaint.createdAt || complaint.submittedAt,
+                      )}
                     </p>
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#46574F]">
-                      {complaint.latestMessage.text}
-                    </p>
+                    <span className="inline-flex items-center gap-2 text-sm font-bold text-[#16866A]">
+                      Open complaint chat
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
                   </div>
-                ) : null}
-                <p className="mt-4 text-xs font-semibold text-[#68786F]">
-                  Submitted {formatComplaintSubmittedDate(
-                    complaint.createdAt || complaint.submittedAt,
-                  )}
-                </p>
+                </Link>
               </article>
             ))
           ) : (

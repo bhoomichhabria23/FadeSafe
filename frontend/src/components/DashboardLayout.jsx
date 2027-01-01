@@ -15,7 +15,7 @@ export function DashboardLayout({
   const currentUser = getCurrentUser()
 
   const handleLogout = async () => {
-    await signOut()
+    await signOut({ redirectUrl: '/login' })
     logoutMockUser()
     navigate('/login', { replace: true })
   }

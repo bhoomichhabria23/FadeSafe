@@ -10,6 +10,7 @@ import { CustomerWarrantiesPage } from './pages/CustomerWarrantiesPage.jsx'
 import { CustomerReceiptDetailPage } from './pages/CustomerReceiptDetailPage.jsx'
 import { CustomerComplaintsPage } from './pages/CustomerComplaintsPage.jsx'
 import { CustomerComplaintPage } from './pages/CustomerComplaintPage.jsx'
+import { CustomerComplaintChatPage } from './pages/CustomerComplaintChatPage.jsx'
 import { CustomerUploadOldBillPage } from './pages/CustomerUploadOldBillPage.jsx'
 import {
   CustomerDashboard,
@@ -61,6 +62,10 @@ function App() {
           <Route
             path="/customer/complaints"
             element={<CustomerComplaintsPage />}
+          />
+          <Route
+            path="/customer/complaints/:complaintId/chat"
+            element={<CustomerComplaintChatPage />}
           />
           <Route
             path="/customer/complaints/:receiptId"

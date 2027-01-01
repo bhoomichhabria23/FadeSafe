@@ -586,6 +586,79 @@ app.get('/api/complaints', async (request, response) => {
   })
 })
 
+app.get('/api/complaints/:complaintId', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to view this complaint.', 401)
+  }
+  const customer = await User.findOne({
+    clerkUserId: userId,
+    role: 'customer',
+    status: 'active',
+  })
+  if (!customer) {
+    return invalidRequest(
+      response,
+      'An active customer account is required to view this complaint.',
+      403,
+    )
+  }
+
+  const complaint = await Complaint.findOne({
+    complaintId: request.params.complaintId,
+    customerId: customer._id,
+  })
+  if (!complaint) {
+    return invalidRequest(response, 'This complaint could not be found.', 404)
+  }
+  return response.json({
+    complaint: serializeComplaint(complaint, true),
+  })
+})
+
+app.post('/api/complaints/:complaintId/replies', async (request, response) => {
+  const { userId } = getAuth(request)
+  if (!userId) {
+    return invalidRequest(response, 'Sign in to reply to this complaint.', 401)
+  }
+  const customer = await User.findOne({
+    clerkUserId: userId,
+    role: 'customer',
+    status: 'active',
+  })
+  if (!customer) {
+    return invalidRequest(
+      response,
+      'An active customer account is required to reply to this complaint.',
+      403,
+    )
+  }
+
+  const text = normalizeComplaintReply(request.body)
+  if (!text) {
+    return invalidRequest(response, 'Enter a reply of up to 2,000 characters.')
+  }
+
+  const complaint = await Complaint.findOne({
+    complaintId: request.params.complaintId,
+    customerId: customer._id,
+  })
+  if (!complaint) {
+    return invalidRequest(response, 'This complaint could not be found.', 404)
+  }
+
+  complaint.messages.push({
+    sender: 'customer',
+    senderId: userId,
+    senderName: customer.fullName,
+    text,
+  })
+  await complaint.save()
+  return response.json({
+    complaint: serializeComplaint(complaint, true),
+  })
+})
+
 app.get('/api/seller/complaints', async (request, response) => {
   const seller = await requireActiveSeller(
     request,
