@@ -10,7 +10,7 @@ import { Link } from 'react-router-dom'
 
 export function AuthLayout({ children, headline, formWidth = '470px' }) {
   return (
-    <main className="min-h-screen bg-[#F7FAF7] lg:block">
+    <main className="min-h-screen overflow-x-clip bg-[#F7FAF7] lg:block">
       <BrandPanel headline={headline} />
       <section className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-10 lg:ml-[55vw] lg:min-h-screen lg:w-[45vw] lg:px-14">
         <div
