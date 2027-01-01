@@ -98,8 +98,8 @@ Add the following environment variables:
 | `CLERK_SECRET_KEY` | Yes | Clerk secret key |
 | `PORT` | No | Backend port (default: 5000) |
 | `FRONTEND_ORIGINS` | No | Comma-separated allowed frontend origins |
-| `GROQ_API_KEY` | No | Groq API key for AI complaint drafting |
-| `GROQ_MODEL` | No | Groq model name (default: openai/gpt-oss-20b) |
+| `GROQ_API_KEY` | Yes | Groq API key for AI complaint drafting |
+| `GROQ_MODEL` | Yes | Groq model name (default: openai/gpt-oss-20b) |
 
 ### 2. Frontend Environment Variables
 
